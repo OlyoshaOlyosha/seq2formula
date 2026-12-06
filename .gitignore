@@ -32,8 +32,5 @@ DESIGN.md
 # Memory notes
 .memory/
 
-# Docs backup from migration
-.backup/
-
 # Local benchmark outputs
 sweep_*.txt
