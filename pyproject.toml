@@ -1,20 +1,17 @@
 [tool.ruff]
 line-length = 120
-target-version = "py310"
+target-version = "py313"
 
 [tool.ruff.lint]
-select = ["E4", "E7", "E9", "F", "B", "TRY", "S1", "I", "UP"]
+select = ["E4", "E7", "E9", "F", "B", "UP", "S1"]
 ignore = [
-    "S107",
-    "TRY301",
-    "TRY300",
-    "TRY003",
-    "B007",
+    "S107",  # default arg looks like a password — not a real finding
+    "B007",  # unused loop variable is common and harmless
 ]
 
 [tool.ruff.lint.per-file-ignores]
-"tests/**/*" = ["S101", "PLR2004", "ARG001"]
-"scripts/**/*" = ["E402"]
+"tests/**/*" = ["S101"]  # assert is the point of tests
+"scripts/**/*" = ["E402"]  # import after sys.path setup is intentional
 
 [tool.ruff.format]
 quote-style = "double"
