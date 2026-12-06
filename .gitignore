@@ -24,13 +24,16 @@ Thumbs.db
 # AI project docs (local-only, never published)
 AGENTS.md
 CLAUDE.md
-tech_instructions.md
-user_instructions.md
-user_commands.md
 PRODUCT.md
 DESIGN.md
 .impeccable/
 .taste-skill/
+
+# Memory notes
+.memory/
+
+# Docs backup from migration
+.backup/
 
 # Local benchmark outputs
 sweep_*.txt
