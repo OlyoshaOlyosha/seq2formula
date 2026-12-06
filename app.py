@@ -27,7 +27,7 @@ import socket
 import threading
 import time
 import webbrowser
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 from pathlib import Path
 from typing import Any
 
@@ -560,7 +560,7 @@ class RunManager:
             return
 
         entry = {
-            "ts": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+            "ts": datetime.now(UTC).isoformat(timespec="seconds"),
             "seq_key": _seq_key(self.terms),
             "sequence": self.terms,
             "puzzle": self.puzzle["name"] if self.puzzle else None,
@@ -698,7 +698,7 @@ class RunManager:
             # the pair from x_text/y_text instead).
             entry = self.engine.best_ever.entry(with_curve=False)
             entry.update({
-                "ts": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+                "ts": datetime.now(UTC).isoformat(timespec="seconds"),
                 "points": self.points,
                 "strokes": ([[list(p) for p in stroke] for stroke in self.strokes]
                             if self.strokes else None),
@@ -735,7 +735,7 @@ class RunManager:
             best = (getattr(self.engine, "shortest_exact", None)
                     or self.engine.best_ever)
             entry = {
-                "ts": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+                "ts": datetime.now(UTC).isoformat(timespec="seconds"),
                 "seq_key": _seq_key(self.terms),
                 "sequence": self.terms,
                 "puzzle": self.puzzle["name"] if self.puzzle else None,
@@ -1018,7 +1018,7 @@ def save_drawing(request: DrawingRequest) -> dict:
     drawings.append({
         "id": int(time.time() * 1000),
         "name": request.name,
-        "ts": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "ts": datetime.now(UTC).isoformat(timespec="seconds"),
         "strokes": [[[round(x, 6), round(y, 6)] for x, y in stroke]
                     for stroke in strokes],
     })
