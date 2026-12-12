@@ -3,7 +3,7 @@
 **English** · [Русский](README.ru.md)
 
 [![Release](https://img.shields.io/github/v/release/OlyoshaOlyosha/seq2formula?logo=github&logoColor=white&color=009688)](https://github.com/OlyoshaOlyosha/seq2formula/releases)
-![Python](https://img.shields.io/badge/python-3.10%2B-3776AB?logo=python&logoColor=white)
+![Python](https://img.shields.io/badge/python-3.13%2B-3776AB?logo=python&logoColor=white)
 
 ![seq2formula — a genetic algorithm discovering formulas](docs/img/hero.png)
 
@@ -44,7 +44,7 @@ The Curve tab streams the same kind of statistics while the engine fits a formul
 
 ## Getting started
 
-Requires Python 3.10+.
+Requires Python 3.13+.
 
 On Windows:
 ```bat
@@ -98,4 +98,6 @@ Experimental, in continuous development.
 
 - The dashboard is bilingual: English canonical, Russian translation —
   the project is developed for personal use first.
-- No license yet; the decision is deliberately deferred.
+- Bugs, ideas and questions are welcome — open an issue. See
+  [CONTRIBUTING.md](CONTRIBUTING.md) for the dev setup and PR rules.
+- MIT licensed — see [LICENSE](LICENSE).

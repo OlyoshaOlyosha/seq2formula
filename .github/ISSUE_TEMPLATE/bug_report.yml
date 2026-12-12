@@ -1,0 +1,68 @@
+name: Bug report
+description: Something does not work as expected
+title: "[bug] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Before submitting, check the README and the Troubleshooting notes -
+        a wrong answer is often a right formula written differently (results
+        are compared by values, not text).
+
+  - type: input
+    id: os
+    attributes:
+      label: OS and Python version
+      placeholder: Windows 11, Python 3.13
+    validations:
+      required: true
+
+  - type: input
+    id: browser
+    attributes:
+      label: Browser and version (for dashboard issues)
+      placeholder: Chrome 145, Firefox 153, ...
+
+  - type: dropdown
+    id: mode
+    attributes:
+      label: Mode
+      options:
+        - Search ("Поиск")
+        - Curves ("Кривые")
+        - Neuro ("/neuro")
+        - Results / history
+        - Settings
+    validations:
+      required: true
+
+  - type: input
+    id: sequence
+    attributes:
+      label: Sequence or puzzle
+      description: The numbers you entered, or the puzzle name/id from the library.
+      placeholder: "1 2 4 8 16, or t1-linear"
+
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: What you expected and what happened instead.
+    validations:
+      required: true
+
+  - type: textarea
+    id: log
+    attributes:
+      label: Terminal / browser console output
+      description: The traceback or console errors, if any.
+      render: text
+
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Checklist
+      options:
+        - label: "I ran it with the latest `master`"
+        - label: "`pytest` and `ruff check .` pass locally"

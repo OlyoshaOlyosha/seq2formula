@@ -3,7 +3,7 @@
 [English](README.md) · **Русский**
 
 [![Release](https://img.shields.io/github/v/release/OlyoshaOlyosha/seq2formula?logo=github&logoColor=white&color=009688)](https://github.com/OlyoshaOlyosha/seq2formula/releases)
-![Python](https://img.shields.io/badge/python-3.10%2B-3776AB?logo=python&logoColor=white)
+![Python](https://img.shields.io/badge/python-3.13%2B-3776AB?logo=python&logoColor=white)
 
 ![seq2formula — генетический алгоритм находит формулы](docs/img/hero-ru.png)
 
@@ -44,7 +44,7 @@ seq2formula отвечает на этот вопрос, запуская ген
 
 ## Быстрый старт
 
-Требуется Python 3.10+.
+Требуется Python 3.13+.
 
 Для Windows:
 ```bat
@@ -99,4 +99,6 @@ chmod +x run.sh
 
 - Интерфейс дашборда двуязычный: английский — канонический, русский —
   перевод; проект развивается прежде всего для личного использования.
-- Лицензии пока нет; решение отложено сознательно.
+- Баги, идеи и вопросы приветствуются — создай issue. Как настроить
+  окружение и правила для PR — в [CONTRIBUTING.md](CONTRIBUTING.md).
+- Лицензия MIT — см. [LICENSE](LICENSE).

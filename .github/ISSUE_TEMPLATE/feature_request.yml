@@ -1,0 +1,24 @@
+name: Feature request
+description: Suggest an idea or improvement
+title: "[idea] "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem does it solve
+      description: The situation where the current version is inconvenient.
+    validations:
+      required: true
+
+  - type: textarea
+    id: idea
+    attributes:
+      label: Your idea
+      description: What the app should do instead. A new operator, chart, mode, stat - anything.
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives you tried
+      description: Other ways to get the same result today.
