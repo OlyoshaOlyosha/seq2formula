@@ -1,0 +1,59 @@
+[workspace]
+resolver = "3"
+members = ["crates/engine"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.85"
+license = "MIT"
+authors = ["OlyoshaOlyosha"]
+repository = "https://github.com/OlyoshaOlyosha/seq2formula"
+
+[workspace.dependencies]
+# Bridge: Rust core exposed to the existing Python server during the migration.
+pyo3 = { version = "0.30", features = ["extension-module", "abi3-py310"] }
+# Exact Python int semantics (arbitrary precision) for the evaluator.
+num-bigint = "0.4"
+num-traits = "0.2"
+# Web server (final stage: FastAPI -> axum).
+axum = "0.8"
+tokio = { version = "1", features = ["full"] }
+tower-http = { version = "0.6", features = ["fs", "trace"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+# Data parallelism for the GP population.
+rayon = "1"
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+unused_must_use = "deny"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+pedantic = { level = "warn", priority = -1 }
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+# Numeric code: casts are deliberate and checked by tests.
+cast_possible_truncation = "allow"
+cast_sign_loss = "allow"
+cast_precision_loss = "allow"
+# pyo3 and axum need many arguments in a few signatures.
+too_many_arguments = "allow"
+too_many_lines = "allow"
+module_name_repetitions = "allow"
+missing_errors_doc = "allow"
+missing_panics_doc = "allow"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+
+[profile.bench]
+inherits = "release"
+
+# Fast rebuilds for the tests, still optimized enough to run the engine.
+[profile.dev.package."*"]
+opt-level = 2

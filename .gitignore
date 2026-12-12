@@ -34,3 +34,6 @@ DESIGN.md
 
 # Local benchmark outputs
 sweep_*.txt
+
+# Rust
+target/
