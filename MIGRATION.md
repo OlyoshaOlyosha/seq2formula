@@ -4,6 +4,14 @@ Target: stage by stage, no big-bang rewrite. The Python engine stays the
 reference until the Rust tests prove parity for a piece. Branch
 `dev`; the full switch is meant to land as **2.0.0**.
 
+## What moves and what does not
+
+Rust replaces the **backend only** (engine + server). The dashboard in
+`static/` stays HTML/CSS/vanilla JS: it is the display, and the Rust server
+serves the same files over the same REST/WebSocket JSON contract. No JS
+work is planned; a wasm frontend is a separate idea, not part of this
+migration.
+
 ## Ground rules
 
 - One piece at a time: port a pure function or module, prove it with the
@@ -12,6 +20,22 @@ reference until the Rust tests prove parity for a piece. Branch
   twin passes the mirrored tests (same inputs, same outputs).
 - The JSON protocol between the server and the dashboard does not change
   until the server itself moves.
+- Every stage ends with a commit on `dev` and an updated Progress section.
+
+## Gate for every stage (definition of done, general part)
+
+A stage is done only when all of these hold:
+
+1. `cargo fmt --all --check` and
+   `cargo clippy --workspace --all-targets -- -D warnings` are clean.
+2. `cargo test` is green, including the stage's parity tests against the
+   Python implementation (mirrored unit tests + a randomized fixture with
+   a fixed seed, exact match unless a tolerance is documented below).
+3. Performance is measured, not assumed: `scripts/bench.py` (or the
+   stage's own bench) before/after, the numbers written in Progress. A
+   stage may not be slower than the Python it replaces.
+4. `MIGRATION.md` Progress is updated and the Python code is untouched
+   (until the cut-over), so both implementations can still run.
 
 ## Known parity limits
 
@@ -25,20 +49,123 @@ reference until the Rust tests prove parity for a piece. Branch
 
 ## Stages
 
-1. **Scaffold** (done): Cargo workspace, toolchain, fmt, lints, gitignore.
-2. **Evaluator core** - `engine/nodes.py` + `engine/evaluator.py` ->
-   `crates/engine`. Pure math, no numpy; this is where Rust pays off most
-   (tree walks, Python object overhead).
-3. **Grammar + fitness** - `engine/grammar.py`, `engine/fitness.py`
-   (score_candidate already has a verified port on `rust-port/score-candidate`
-   to lift into the crate).
-4. **GP search** - `engine/gp.py` on `rayon`.
-5. **Curve mode** - `engine/curve.py`. numpy is strong here: port only
-   after measuring that the Rust version is not slower.
-6. **Neuro engine** - `engine/neuro.py` (numpy MLP; revisit later).
-7. **Server** - `app.py` FastAPI -> `axum` + `tower-http`, same REST/WS
-   contract, static/ still served.
-8. **Cut over** - Python removed, README/CHANGELOG say 2.0.0.
+### 1. Scaffold (done)
+
+Cargo workspace, toolchain, fmt, lints, gitignore, CI, this file.
+
+Done: workspace builds, `cargo test` has a scaffold test, CI runs on `dev`.
+
+### 2. Evaluator core (done)
+
+`engine/nodes.py` + `engine/evaluator.py` + `engine/fitness.py` ->
+`crates/engine`. Pure math, no numpy; this is where Rust pays off most
+(tree walks, Python object overhead).
+
+Done: nodes/evaluator/fitness ported, Python parity on 300 random trees
+(`crates/engine/tests/py_parity.rs`), clippy/fmt green.
+
+### 3. Grammar + node helpers
+
+`engine/grammar.py` -> `crates/engine/src/grammar.rs`, plus the missing
+`simplify` and `special_value` from `nodes.py`.
+
+Scope: terminals and constants, op draw weights, `_pow_legal`,
+`random_tree`, `_repair_splice` / `ensure_grammar`, `random_path`,
+`replace_subtree`, `subtree_at`, `EXP_RANGE`, `IF_NODE_P`.
+
+Done:
+- 100k random trees over several op sets satisfy the invariants:
+  `^` legality, if-cond is always a comparison, disabled features are
+  repaired (never present).
+- For each enabled-op set, the legal-token mask at every slot matches
+  Python's (compare the sets, not the random order).
+- `simplify` / `special_value` match Python on a fixture of hand-picked
+  and random trees.
+- Drawing a full generation's worth of trees is not slower than Python.
+
+### 4. GP search
+
+`engine/gp.py` -> `crates/engine/src/gp.rs` on `rayon`.
+
+Scope: population, selection, elitism, stagnation, memetics, `Best`,
+`GenerationResult`, their `to_dict` output.
+
+Done:
+- `Best` / `GenerationResult` JSON is identical in shape and values to
+  Python's `to_dict` for the same inputs (serialization parity test).
+- On the T1-T3 library with a fixed budget, the Rust engine solves every
+  puzzle Python solves, across the same number of seeds (or better).
+- Full-generation wall time is measurably faster than Python (record the
+  ratio; target >= 3x with rayon).
+- A seeded run is reproducible in Rust (same seed -> same result).
+
+### 5. Curve mode
+
+`engine/curve.py` -> `crates/engine/src/curve.rs`.
+
+numpy is strong here, so this stage starts with a measurement: port the
+hot fitness batching first, benchmark it, and continue only if Rust is
+not slower.
+
+Done:
+- Curve fitness (multi-stroke genome, trig seeds, memetic moves,
+  parsimony 0.001) matches Python within 1e-9 on a fixture of drawings.
+- Per-shape solve rates over the preset shapes (fixed seed batches) are
+  at least Python's.
+- The `data/curves.json` / `curve_curiosities.json` entry shape is
+  identical (round-trip test against a Python-written file).
+- Bench number recorded; if numpy wins, stop and write the decision in
+  `decisions.md` instead of forcing a slower port.
+
+### 6. Neuro engine
+
+`engine/neuro.py` -> `crates/engine/src/neuro.rs`.
+
+numpy MLP + CEM training. Same rule as curves: decide by measurement.
+
+Done:
+- Token probabilities of the Rust policy match the Python one within
+  1e-6 for the same weights and input (forward pass parity).
+- Training on the pinned puzzles for the same budget reaches the same
+  reward (or solves as many), over 3 seeds.
+- Training-stats JSON matches the shape the `/neuro` page reads.
+- Bench number recorded; if numpy wins, record the decision and keep it
+  behind the server boundary.
+
+### 7. Server
+
+`app.py` (FastAPI) -> a new `crates/server` on `axum` + `tower-http` +
+`tokio`, with the engine running on a blocking pool.
+
+Scope: every REST endpoint and the `/ws` WebSocket of `app.py`, static
+file serving, `data/*.json` storage with the same caps and entry shapes,
+autopilot, history, drawings, settings, the browser opener.
+
+Done:
+- A script starts both servers and diffs every endpoint's JSON
+  (same keys, same types; values modulo timing/randomness).
+- A fixed run captured from both servers produces WebSocket messages
+  with the same event names and payload keys.
+- Rust reads a Python-written `data/*.json`, rewrites it, and the Python
+  server still loads the result (storage round-trip).
+- The dashboard, curve page and `/neuro` page work against the Rust
+  server in a browser (desktop viewport, screenshots).
+- `run.bat` / `run.sh` can start either server.
+
+### 8. Cut-over to 2.0.0
+
+Remove the Python implementation in the same release it is declared
+obsolete.
+
+Done:
+- `engine/`, `app.py`, `requirements.txt`, `run.py` and the Python-only
+  scripts are deleted (parity scripts move to Rust fixtures first).
+- READMEs describe the Rust build/run (`cargo build --release`, the
+  binary, `run.bat`/`run.sh`) and say 2.0.0; CHANGELOG has the 2.0.0 entry.
+- CI is the Rust workflow only; the old Python workflow is removed.
+- A fresh clone builds and runs with `cargo build --release`, and the
+  full manual checklist in `AGENTS.md` passes.
+- 2.0.0 is released.
 
 ## How to verify
 
@@ -55,4 +182,4 @@ reference until the Rust tests prove parity for a piece. Branch
 - Stage 1 (scaffold) - done: workspace, toolchain, fmt, lints, CI.
 - Stage 2 (evaluator core) - done: `nodes`, `evaluator`, `fitness` ported
   to `crates/engine`, checked against Python on 300 random trees.
-  `grammar`/`gp` are next (stage 3/4).
+- Stage 3 (grammar) - next.
