@@ -428,10 +428,14 @@ fn fact_text(child: &Node, out: &mut String) {
     }
 }
 
-/// A negative constant stored as `Const(-3)`.
+/// A negative constant stored as `Const(-3)` or `Neg(Const(3))`.
 fn neg_const(node: &Node) -> Option<f64> {
     match node {
         Node::Const(v) if *v < 0.0 => Some(*v),
+        Node::Neg(child) => match &**child {
+            Node::Const(v) => Some(-v),
+            _ => None,
+        },
         _ => None,
     }
 }

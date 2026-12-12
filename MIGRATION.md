@@ -214,4 +214,21 @@ Done:
   engine 5.3x (100 vs 18.8 gens/s, pop 400, circle). The one documented
   gap: a value on a 4-decimal rounding boundary can flip one diversity
   count (sin/cos last-bit difference, see the parity limit above).
-- Stage 6 (neuro engine) - next.
+- Stage 6 (neuro engine) - done: `crates/engine/src/neuro.rs` (policy
+  MLP, rollout, cached epsilon-soft sampling, CEM update with entropy
+  bonus, memetic pass, progressive grammar, stagnation shock).
+  `crates/engine/tests/neuro_parity.rs` replays Python's stream via
+  `PyRng`: 5 runs x 30 generations from `scripts/neuro_dump.py`
+  (`neuro.json`) match exactly (reward, entropy, baseline, grad_norm,
+  best text, root probabilities, final weights), and masks, context
+  states and policy probabilities match within 1e-6.
+  Bench (9 seeds x 200 generations, single thread):
+  `crates/engine/tests/neuro_bench.rs` - T1 75/81 solved vs Python
+  71/81, T2 102/117 vs 108/117, 128.7 vs ~130 gens/s per process.
+  Caveat: in production the streams differ (numpy's PCG64 is not
+  ported), so per-seed trajectories diverge; T2 loses on three hard
+  puzzles (decay 3/9 vs 6/9, odd squares 1/9 vs 5/9, eighth powers
+  2/9 vs 4/9) - inside the 2/9..9/9 spread Python itself shows there,
+  but not proven equal. Speed is at parity: numpy is strong on these
+  small matrix ops, as this plan predicted.
+- Stage 7 (server) - next.
