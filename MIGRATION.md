@@ -207,4 +207,11 @@ Done:
   `**` are invalid in Python but were finite/`inf` in Rust; `%g` mantissa
   formatting. After the fixes the fitness of 1000 random trees matches
   Python bit for bit.
-- Stage 5 (curve mode) - next.
+- Stage 5 (curve mode) - done: `curve` (fitness, batched distances,
+  roughness, the full `CurveGP`). Generation payloads and whole
+  populations match Python on circle/zigzag for 10 generations. Curve
+  fitness is 7.7x faster than numpy on the same genomes and the whole
+  engine 5.3x (100 vs 18.8 gens/s, pop 400, circle). The one documented
+  gap: a value on a 4-decimal rounding boundary can flip one diversity
+  count (sin/cos last-bit difference, see the parity limit above).
+- Stage 6 (neuro engine) - next.

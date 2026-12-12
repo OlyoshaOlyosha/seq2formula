@@ -75,6 +75,18 @@ pub trait Rng {
     fn sign(&mut self) -> f64 {
         if self.randbelow(2) == 0 { -1.0 } else { 1.0 }
     }
+    /// Uniform float in `[lo, hi)`, like Python's `random.uniform`.
+    fn uniform(&mut self, lo: f64, hi: f64) -> f64 {
+        lo + (hi - lo) * self.random()
+    }
+    /// Gaussian sample, like Python's `random.gauss`.
+    fn gauss(&mut self, mu: f64, sigma: f64) -> f64 {
+        // Box-Muller; exact parity with Python's `gauss` comes from PyRng
+        // overriding this with its cached polar algorithm.
+        let u1 = 1.0 - self.random();
+        let u2 = self.random();
+        mu + sigma * (-2.0 * u1.ln()).sqrt() * (2.0 * std::f64::consts::PI * u2).cos()
+    }
 }
 
 /// `splitmix64`-seeded `xoshiro`-style generator: fast, no dependencies.
@@ -134,13 +146,15 @@ impl Rng for StdRng {
 pub struct PyRng {
     mt: [u32; 624],
     index: usize,
+    /// Second polar-method gaussian, like Python's `Random.gauss_next`.
+    gauss_next: Option<f64>,
 }
 
 impl PyRng {
     /// `random.Random(seed)`.
     #[must_use]
     pub fn new(seed: u64) -> Self {
-        let mut rng = Self { mt: [0; 624], index: 624 };
+        let mut rng = Self { mt: [0; 624], index: 624, gauss_next: None };
         rng.seed_int(seed);
         rng
     }
@@ -257,6 +271,25 @@ impl Rng for PyRng {
             r = self.getrandbits(k);
         }
         r as usize
+    }
+
+    /// Python's `random.gauss` (the polar method with a cached second
+    /// value) needs mutable state, so `PyRng` keeps the cache here.
+    fn gauss(&mut self, mu: f64, sigma: f64) -> f64 {
+        if let Some(z) = self.gauss_next.take() {
+            return mu + z * sigma;
+        }
+        loop {
+            let x2pi = self.random() * 2.0 * std::f64::consts::PI;
+            let g2rad = (-2.0 * (1.0 - self.random()).ln()).sqrt();
+            let z = g2rad * x2pi.cos();
+            self.gauss_next = Some(g2rad * x2pi.sin());
+            if z != 0.0 {
+                return mu + z * sigma;
+            }
+            // z == 0: Python draws again (a zero would bias the tail).
+            self.gauss_next = None;
+        }
     }
 }
 

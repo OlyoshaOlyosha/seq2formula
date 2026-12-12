@@ -3,12 +3,17 @@
 //! Reference implementation: `engine/` in the repository root until the
 //! cut-over (2.0.0). See `MIGRATION.md` for the porting plan.
 
+pub mod curve;
 pub mod evaluator;
 pub mod fitness;
 pub mod gp;
 pub mod grammar;
 pub mod nodes;
 
+pub use curve::{
+    CurveConfig, CurveGP, CurveResult, CurveScore, CurveTarget, batch_errors, genome_size,
+    roughness, score_genome,
+};
 pub use evaluator::{evaluate, evaluate_all};
 pub use fitness::{Score, score_candidate};
 pub use gp::{Best, GPConfig, GPEngine, GenerationResult};
