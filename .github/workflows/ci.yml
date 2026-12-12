@@ -2,21 +2,21 @@ name: CI
 
 on:
   push:
-    branches: [master]
+    branches: [dev, master]
   pull_request:
 
 jobs:
-  test:
+  rust:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
 
-      - uses: actions/setup-python@v5
+      - uses: dtolnay/rust-toolchain@stable
         with:
-          python-version: "3.13"
-          cache: pip
+          components: rustfmt, clippy
 
-      - run: pip install -r requirements.txt ruff pytest
+      - uses: Swatinem/rust-cache@v2
 
-      - run: ruff check .
-      - run: pytest
+      - run: cargo fmt --all --check
+      - run: cargo clippy --workspace --all-targets -- -D warnings
+      - run: cargo test --workspace

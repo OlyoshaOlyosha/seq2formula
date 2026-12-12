@@ -171,11 +171,10 @@ Done:
 
 - `cargo test` for every crate; `cargo clippy -- -D warnings`,
   `cargo fmt --check`.
-- Cross-check against Python: `PYTHONPATH=. python scripts/parity_dump.py >
-  crates/engine/tests/fixtures/parity.json`, then `cargo test` runs
-  `crates/engine/tests/py_parity.rs` on the 300 random trees (regenerate
-  the fixture after changing the AST or evaluator on either side).
-- `scripts/bench.py` for before/after numbers.
+- Parity against Python is now frozen in Rust fixtures
+  (`crates/engine/tests/fixtures/*.json`, the server checks in
+  `scripts/server_parity.py`); the Python generators are gone with the
+  cut-over, the fixtures stay as the contract.
 
 ## Progress
 

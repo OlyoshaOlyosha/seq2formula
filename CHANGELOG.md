@@ -3,6 +3,20 @@
 All notable changes to this project are documented here. Format based on
 [Keep a Changelog](https://keepachangelog.com); versions follow semver.
 
+## v2.0.0 - 2026-12-12
+
+### Changed
+- The engine and the server are rewritten in Rust (axum + tokio): the whole app now builds with `cargo build --release` and runs as one binary. The Python implementation is gone.
+- `run.bat` / `run.sh` start the Rust binary; the dashboard, REST API and WebSocket protocol are unchanged, so `static/` needed no rewrite.
+- The puzzle library moved to `sequences.json` in the repository root.
+
+### Added
+- A Cargo workspace (`crates/engine`, `crates/server`) with strict lints (clippy pedantic, no unwrap/expect/panic), rustfmt config and a Rust CI workflow (fmt, clippy, tests).
+- Rust benches next to the parity fixtures: GP ~5.4x, curves ~5.3x, grammar generation ~16.7x faster than the Python implementation; the neuro engine is at parity (~130 gens/s).
+
+### Removed
+- Python implementation (`engine/`, `app.py`, `requirements.txt`, `run.py`), the Python test suite and the parity/dump scripts (their outputs stay as Rust fixtures).
+
 ## v1.6.0 - 2026-11-19
 
 ### Added

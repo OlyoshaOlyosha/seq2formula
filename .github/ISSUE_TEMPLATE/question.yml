@@ -16,4 +16,4 @@ body:
     attributes:
       label: Commit or version
       description: The commit you are running (`git log -1 --oneline`).
-      placeholder: 41a7425
+      placeholder: 27a7646

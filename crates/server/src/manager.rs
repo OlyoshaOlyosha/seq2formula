@@ -421,7 +421,7 @@ impl RunManager {
     /// The library puzzle list.
     #[must_use]
     pub fn puzzles(&self) -> Vec<Value> {
-        let data = crate::storage::read_json(&self.root.join("engine").join("sequences.json"))
+        let data = crate::storage::read_json(&self.root.join("sequences.json"))
             .unwrap_or(json!({"puzzles": []}));
         data.get("puzzles").and_then(Value::as_array).cloned().unwrap_or_default()
     }

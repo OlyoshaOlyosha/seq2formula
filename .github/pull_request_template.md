@@ -8,6 +8,7 @@
 
 ## Checklist
 
-- [ ] `ruff check .` passes
-- [ ] `pytest` passes
+- [ ] `cargo fmt --all --check` passes
+- [ ] `cargo clippy --workspace --all-targets -- -D warnings` passes
+- [ ] `cargo test --workspace` passes
 - [ ] Checked in the browser (dashboard / curve / neuro page), if the UI changed

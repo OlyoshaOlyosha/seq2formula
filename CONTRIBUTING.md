@@ -1,23 +1,22 @@
 # Contributing
 
-Thanks for helping. This is a small local FastAPI + vanilla-JS project, so the process is short.
+Thanks for helping. This is a small local Rust + vanilla-JS project, so the process is short.
 
 ## Setup
 
 ```bash
-python -m venv .venv
-# Windows: .venv\Scripts\pip install -r requirements.txt
-# Mac/Linux: pip install -r requirements.txt
-run.bat   # or ./run.sh / python app.py
+cargo build --release
+run.bat   # or ./run.sh / cargo run --release -p server
 ```
 
-The dashboard is served by the same FastAPI server; there is no build step.
+The dashboard (`static/`) is served by the same axum server; there is no frontend build step.
 
 ## Before opening a PR
 
 ```bash
-ruff check .   # must pass with zero errors
-pytest         # all tests green
+cargo fmt --all --check
+cargo clippy --workspace --all-targets -- -D warnings
+cargo test --workspace
 ```
 
 - Keep the change small and focused: one logical change per PR.

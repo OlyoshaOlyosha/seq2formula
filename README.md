@@ -3,7 +3,7 @@
 **English** · [Русский](README.ru.md)
 
 [![Release](https://img.shields.io/github/v/release/OlyoshaOlyosha/seq2formula?logo=github&logoColor=white&color=009688)](https://github.com/OlyoshaOlyosha/seq2formula/releases)
-![Python](https://img.shields.io/badge/python-3.13%2B-3776AB?logo=python&logoColor=white)
+![Rust](https://img.shields.io/badge/rust-stable-DEA584?logo=rust&logoColor=white)
 
 ![seq2formula — a genetic algorithm discovering formulas](docs/img/hero.png)
 
@@ -13,13 +13,13 @@ Have you ever looked at a sequence like `1 2 4 8 16` and wondered, *"What is the
 
 seq2formula answers this by running a genetic algorithm in your browser. It breeds, mutates, and crosses mathematical expressions, showing you the live search process. It feels less like a black-box calculator and more like watching a digital gardener grow an answer.
 
-Everything runs locally on your machine. No internet access, no telemetry, and no external APIs. Just a Python engine doing the math and a sleek dashboard showing the show.
+Everything runs locally on your machine. No internet access, no telemetry, and no external APIs. Just a Rust engine doing the math and a sleek dashboard showing the show.
 
 ## Features
 
 - **Live Search Dashboard**: Watch formulas evolve in real-time with detailed charts for fitness, error, and population diversity.
 - **Curve Mode**: The same engine fits parametric formulas to 2D point sets — draw a circle, a spiral, a wave or even a multi-stroke smiley, and watch the search match your shape on a canvas.
-- **Neuro Engine (Stage 2)**: A reinforcement-learning alternative to the genetic search — a small neural policy (numpy only) assembles formulas token by token and trains live, with its own `/neuro` page full of learning curves, policy entropy and "what the network is thinking" token bars. Power tokens with expression bases and bare `n^n`, plus a memetic refinement pass (local algebraic tweaks of the top formulas), lifted the hard tier to 13/13 puzzles.
+- **Neuro Engine (Stage 2)**: A reinforcement-learning alternative to the genetic search — a small neural policy assembles formulas token by token and trains live, with its own `/neuro` page full of learning curves, policy entropy and "what the network is thinking" token bars. Power tokens with expression bases and bare `n^n`, plus a memetic refinement pass (local algebraic tweaks of the top formulas), lifted the hard tier to 13/13 puzzles.
 - **Autopilot (Batch Mode)**: Queue up the entire library and let the engine solve puzzles one by one in the background.
 - **Advanced Math**: The engine supports basic arithmetic, roots, factorials, floor, trigonometry (`sin`, `cos`), logarithms, constants like π and e, exponentiation with a safety rule (powers are only built from a constant base, a constant exponent, or `n` — no runaway `2^99999`), and an optional piecewise `if` fork (comparisons as 0/1 values, rendered as a cases expression).
 - **Bilingual UI**: English by default (auto-detected from the browser), Russian included; the language is switched in Settings.
@@ -44,14 +44,13 @@ The Curve tab streams the same kind of statistics while the engine fits a formul
 
 ## Getting started
 
-Requires Python 3.13+.
+Requires Rust (stable toolchain, MSVC build tools on Windows).
 
 On Windows:
 ```bat
 git clone https://github.com/OlyoshaOlyosha/seq2formula.git
 cd seq2formula
-python -m venv .venv
-.venv\Scripts\pip install -r requirements.txt
+cargo build --release
 run.bat
 ```
 
@@ -59,14 +58,12 @@ On Mac / Linux:
 ```bash
 git clone https://github.com/OlyoshaOlyosha/seq2formula.git
 cd seq2formula
-python3 -m venv .venv
-source .venv/bin/activate
-pip install -r requirements.txt
+cargo build --release
 chmod +x run.sh
 ./run.sh
 ```
 
-The server will automatically find a free port (usually `http://127.0.0.1:8002`) and open your browser.
+`run.bat` / `run.sh` start the built binary (`target/release/seq2formula-server`); `cargo run --release -p server` works too. The server finds a free port (usually `http://127.0.0.1:8002`) and opens your browser; `--no-browser` and `--port N` are accepted as flags.
 
 ## Status and directions
 
@@ -85,11 +82,11 @@ Experimental, in continuous development.
   sweep over the whole library; the live feed renders formulas with math
   typography, and any formula can be plotted next to its sequence.
 - Curve mode (done) — a second engine that fits parametric formulas to
-  2D shapes on a canvas: shape presets, multi-stroke drawings, numpy
-  batch fitness and generic search tuning (trig seeds, coherent blocks,
+  2D shapes on a canvas: shape presets, multi-stroke drawings, batched
+  fitness and generic search tuning (trig seeds, coherent blocks,
   memetic refinement).
-- Stage 2 — neuro engine (done) — a reinforcement-learning policy on
-  numpy that assembles formulas token by token and trains live per
+- Stage 2 — neuro engine (done) — a reinforcement-learning policy
+  that assembles formulas token by token and trains live per
   puzzle, with a dedicated training-visualizer page.
 - Later — recurrences, neuro on higher-difficulty tiers, more statistics,
   more tuning experiments.

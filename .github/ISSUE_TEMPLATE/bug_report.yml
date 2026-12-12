@@ -13,8 +13,8 @@ body:
   - type: input
     id: os
     attributes:
-      label: OS and Python version
-      placeholder: Windows 11, Python 3.13
+      label: OS and Rust version (`rustc --version`)
+      placeholder: Windows 11, rustc 1.100.1
     validations:
       required: true
 
@@ -65,4 +65,4 @@ body:
       label: Checklist
       options:
         - label: "I ran it with the latest `master`"
-        - label: "`pytest` and `ruff check .` pass locally"
+        - label: "`cargo test --workspace` and `cargo clippy` pass locally"
