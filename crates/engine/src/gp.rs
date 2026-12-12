@@ -1,0 +1,695 @@
+//! Genetic-programming search engine.
+//!
+//! Ported from `engine/gp.py`. Classic GP: a population of formula trees,
+//! tournament selection, subtree crossover, subtree/point mutation,
+//! elitism. One [`GPEngine::step`] is one generation, so the server can
+//! pace the search (pause / step / generations per second) and stream a
+//! result per generation to the dashboard.
+//!
+//! After the first exact hit the engine keeps evolving: parsimony keeps
+//! shrinking the formula, which is how the hall of fame finds "the
+//! shortest correct answer". The server decides when to stop.
+//!
+//! Scoring (simplify + fitness) is the hot loop and runs on `rayon`;
+//! everything that draws from the RNG stays sequential, so a run is
+//! reproducible from its seed.
+
+use std::time::Instant;
+
+use rayon::prelude::*;
+use serde_json::{Value, json};
+
+use crate::fitness::{INVALID_FITNESS, Score, py_sum, score_candidate};
+use crate::grammar::special_value;
+use crate::grammar::{
+    BINARY_OPS, Rng, StdRng, crossover, initial_population, point_mutation, random_tree,
+    shrink_mutation, subtree_mutation,
+};
+use crate::nodes::{Node, UnaryFn, simplify};
+
+/// Curiosity gallery: "almost correct" (mean error below) but comically
+/// overbuilt (size at least) formulas, deduped by the values they produce.
+pub const CURIOSITY_MAX_ERROR: f64 = 0.2;
+pub const CURIOSITY_MIN_SIZE: usize = 8;
+pub const CURIOSITY_CAP: usize = 200;
+
+/// After the first exact hit the run keeps evolving this many generations
+/// with a much stronger parsimony weight.
+pub const SHRINK_GENERATIONS: u64 = 120;
+pub const SHRINK_PARSIMONY: f64 = 0.02;
+
+/// Size histogram bins: 1..19 exact sizes, 20+ lumped together.
+pub const SIZE_HIST_BINS: usize = 20;
+
+/// Anti-stagnation ("shock") defaults - see `GPConfig`.
+pub const STAGNATION_WINDOW: u64 = 30;
+pub const SHOCK_FRACTION: f64 = 0.25;
+pub const SHOCK_DURATION: u64 = 10;
+pub const STAGNATION_MAX: u64 = 120;
+pub const STAGNATION_FACTOR: f64 = 1.2;
+
+/// Engine configuration (mirrors Python's `GPConfig`).
+#[derive(Debug, Clone)]
+pub struct GPConfig {
+    pub population: usize,
+    pub max_depth: usize,
+    pub tournament: usize,
+    pub p_crossover: f64,
+    pub p_mutate: f64,
+    pub elitism: usize,
+    pub parsimony: f64,
+    pub max_generations: u64,
+    pub seed: Option<u64>,
+    /// `None` = all `BINARY_OPS`.
+    pub allowed_ops: Option<Vec<crate::nodes::BinOpKind>>,
+    /// `None` = all functions; `Some(vec![])` = functions disabled.
+    pub allowed_funcs: Option<Vec<UnaryFn>>,
+    /// `None` = π and e; `Some(vec![])` = no specials.
+    pub allowed_consts: Option<Vec<String>>,
+    pub shrink_generations: u64,
+    pub shrink_parsimony: f64,
+    pub stagnation_window: u64,
+    pub shock_fraction: f64,
+    pub shock_duration: u64,
+    pub stagnation_max: u64,
+    pub stagnation_factor: f64,
+    pub random_immigrants: f64,
+}
+
+impl Default for GPConfig {
+    fn default() -> Self {
+        Self {
+            population: 500,
+            max_depth: 6,
+            tournament: 3,
+            p_crossover: 1.0,
+            p_mutate: 0.25,
+            elitism: 2,
+            parsimony: 0.003,
+            max_generations: 10_000,
+            seed: None,
+            allowed_ops: None,
+            allowed_funcs: Some(Vec::new()),
+            allowed_consts: Some(Vec::new()),
+            shrink_generations: SHRINK_GENERATIONS,
+            shrink_parsimony: SHRINK_PARSIMONY,
+            stagnation_window: STAGNATION_WINDOW,
+            shock_fraction: SHOCK_FRACTION,
+            shock_duration: SHOCK_DURATION,
+            stagnation_max: STAGNATION_MAX,
+            stagnation_factor: STAGNATION_FACTOR,
+            random_immigrants: 0.02,
+        }
+    }
+}
+
+/// The best formula seen so far, with its score.
+#[derive(Debug, Clone)]
+pub struct Best {
+    pub node: Node,
+    pub score: Score,
+}
+
+impl Best {
+    /// The JSON the dashboard reads (mirrors Python's `Best.payload`).
+    #[must_use]
+    pub fn payload(&self) -> Value {
+        json!({
+            "text": self.node.to_text(),
+            "ast": self.node.to_json(),
+            "size": self.score.size,
+            "fitness": py_round(self.score.fitness, 6),
+            "error": if self.score.error.is_infinite() { Value::Null }
+                     else { json!(py_round(self.score.error, 8)) },
+            "exact": self.score.exact,
+            "values": match &self.score.values {
+                None => Value::Null,
+                Some(values) => json!(values.iter().map(|v| py_round(*v, 6)).collect::<Vec<_>>()),
+            },
+            "errors": match &self.score.errors {
+                None => Value::Null,
+                Some(errors) => json!(errors.iter().map(|e| py_round(*e, 6)).collect::<Vec<_>>()),
+            },
+        })
+    }
+}
+
+/// One generation's result, streamed to the dashboard.
+#[derive(Debug, Clone)]
+#[allow(clippy::struct_excessive_bools)]
+pub struct GenerationResult {
+    /// the generation index (JSON key `gen`)
+    pub generation: u64,
+    pub best: Best,
+    pub new_best: bool,
+    pub solved_now: bool,
+    pub solved: bool,
+    pub shock: bool,
+    pub shock_window: u64,
+    pub top: Vec<Value>,
+    pub stats: Value,
+    pub elapsed_ms: f64,
+    pub population: usize,
+}
+
+impl GenerationResult {
+    /// The WebSocket payload (mirrors Python's `GenerationResult.payload`).
+    #[must_use]
+    pub fn payload(&self) -> Value {
+        json!({
+            "type": "gen",
+            "gen": self.generation,
+            "population": self.population,
+            "best": self.best.payload(),
+            "top": self.top,
+            "new_best": self.new_best,
+            "solved_now": self.solved_now,
+            "solved": self.solved,
+            "shock": self.shock,
+            "shock_window": self.shock_window,
+            "stats": self.stats,
+            "elapsed_ms": py_round(self.elapsed_ms, 2),
+        })
+    }
+}
+
+/// Python's `round(x, ndigits)` (round-half-to-even on the binary value).
+/// Rust's `f64::round` is half-away-from-zero, so format+parse instead -
+/// Rust's formatter does correct rounding with ties-to-even.
+#[must_use]
+pub fn py_round(value: f64, digits: usize) -> f64 {
+    if !value.is_finite() {
+        return value;
+    }
+    format!("{value:.digits$}").parse().unwrap_or(value)
+}
+
+/// The GP search over one sequence.
+pub struct GPEngine<R: Rng> {
+    pub seq: Vec<f64>,
+    pub cfg: GPConfig,
+    pub ops: Vec<crate::nodes::BinOpKind>,
+    pub funcs: Vec<UnaryFn>,
+    pub specials: Vec<f64>,
+    pub rng: R,
+    pub generation: u64,
+    pub population: Vec<Node>,
+    pub best_ever: Option<Best>,
+    pub shortest_exact: Option<Best>,
+    pub solved: bool,
+    pub solved_gen: Option<u64>,
+    exact_pool: Vec<(Node, Score)>,
+    pub stagnation: u64,
+    pub shocks: u64,
+    shock_now: bool,
+    current_window: u64,
+    shock_remaining: u64,
+    /// keyed by the rounded values produced
+    pub curiosities: Vec<(Vec<f64>, Best, u64)>,
+}
+
+impl GPEngine<StdRng> {
+    /// An engine with the fast production RNG.
+    #[must_use]
+    pub fn new(seq: Vec<f64>, config: GPConfig) -> Self {
+        let seed = config.seed.unwrap_or(0);
+        Self::with_rng(seq, config, StdRng::new(seed.wrapping_add(0x9E37_79B9)))
+    }
+}
+
+impl<R: Rng> GPEngine<R> {
+    /// An engine over an explicit RNG (the parity tests use [`crate::grammar::PyRng`]).
+    pub fn with_rng(seq: Vec<f64>, cfg: GPConfig, mut rng: R) -> Self {
+        let ops: Vec<_> = cfg.allowed_ops.clone().unwrap_or_else(|| BINARY_OPS.to_vec());
+        let funcs: Vec<_> = cfg.allowed_funcs.clone().unwrap_or_else(|| UnaryFn::ALL.to_vec());
+        let const_tokens: Vec<String> =
+            cfg.allowed_consts.clone().unwrap_or_else(|| vec!["pi".to_string(), "e".to_string()]);
+        let specials: Vec<f64> = const_tokens.iter().filter_map(|t| special_value(t)).collect();
+        let population =
+            initial_population(&mut rng, cfg.population, cfg.max_depth, &ops, &funcs, &specials);
+        let current_window = cfg.stagnation_window;
+        Self {
+            seq,
+            cfg,
+            ops,
+            funcs,
+            specials,
+            rng,
+            generation: 0,
+            population,
+            best_ever: None,
+            shortest_exact: None,
+            solved: false,
+            solved_gen: None,
+            exact_pool: Vec::new(),
+            stagnation: 0,
+            shocks: 0,
+            shock_now: false,
+            current_window,
+            shock_remaining: 0,
+            curiosities: Vec::new(),
+        }
+    }
+
+    /// True when the run has no reason to continue: out of budget, or
+    /// solved and the shrink phase is over.
+    #[must_use]
+    pub fn done(&self) -> bool {
+        if self.generation >= self.cfg.max_generations {
+            return true;
+        }
+        self.solved && self.generation - self.solved_gen.unwrap_or(0) >= self.cfg.shrink_generations
+    }
+
+    /// Run one generation and return its streamed result.
+    pub fn step(&mut self) -> GenerationResult {
+        let started = Instant::now();
+        let parsimony = if self.solved { self.cfg.shrink_parsimony } else { self.cfg.parsimony };
+        let seq = &self.seq;
+        let ops = &self.ops;
+        // Scoring (simplify + evaluate + error) is independent per tree:
+        // the parallel hot loop. Collected in order, so the result is
+        // identical to the sequential version.
+        let mut scored: Vec<(Node, Score)> = self
+            .population
+            .par_iter()
+            .map(|node| {
+                let simplified = simplify(node, ops);
+                let score = score_candidate(&simplified, seq, parsimony);
+                (simplified, score)
+            })
+            .collect();
+        self.population = scored.iter().map(|(n, _)| n.clone()).collect();
+
+        // Stats come from the raw scores: the winner-take-all override
+        // below would plunge the dashboard's mean fitness to -1.
+        let stats = Self::stats(&scored);
+
+        if self.solved {
+            // Winner-take-all shrink: almost-correct trees must not
+            // outrank exact ones.
+            for (_, sc) in &mut scored {
+                if !sc.exact {
+                    sc.fitness = INVALID_FITNESS;
+                }
+            }
+        }
+
+        // Most accurate formula (lowest error), for display.
+        let mut true_best_error = f64::INFINITY;
+        let mut true_best_node = scored[0].0.clone();
+        let mut true_best_score = scored[0].1.clone();
+        let mut true_best_idx = 0;
+        for (i, (node, sc)) in scored.iter().enumerate() {
+            if sc.values.is_some() && sc.error < true_best_error {
+                true_best_error = sc.error;
+                true_best_node = node.clone();
+                true_best_score = sc.clone();
+                true_best_idx = i;
+            }
+        }
+        let new_best =
+            self.best_ever.as_ref().is_none_or(|b| true_best_score.error < b.score.error - 1e-12);
+        if new_best {
+            self.best_ever = Some(Best { node: true_best_node, score: true_best_score });
+        }
+
+        // Fitness sharing: penalize clones after determining new_best.
+        if !self.solved {
+            // Group by value, like Python's Counter over rounded tuples.
+            // Linear scan on == (not hashed bits) keeps Python's exact
+            // semantics: -0.0 == 0.0, NaN never equals itself.
+            let keys: Vec<Option<Vec<f64>>> = scored
+                .iter()
+                .map(|(_, sc)| {
+                    sc.values.as_ref().map(|v| v.iter().map(|x| py_round(*x, 4)).collect())
+                })
+                .collect();
+            let mut groups: Vec<(Vec<f64>, usize)> = Vec::new();
+            for key in keys.iter().flatten() {
+                match groups.iter_mut().find(|(k, _)| k == key) {
+                    Some((_, count)) => *count += 1,
+                    None => groups.push((key.clone(), 1)),
+                }
+            }
+            for ((_, sc), key) in scored.iter_mut().zip(&keys) {
+                if let Some(key) = key {
+                    if let Some((_, count)) = groups.iter().find(|(k, _)| k == key) {
+                        if *count > 1 {
+                            sc.fitness -= (*count - 1) as f64 * 0.001;
+                        }
+                    }
+                }
+            }
+            // Python's best_ever holds a REFERENCE to this same Score
+            // object, so the clone penalty above is visible in its payload.
+            // Mirror that: copy the penalized fitness back.
+            if new_best {
+                if let Some(best) = self.best_ever.as_mut() {
+                    best.score.fitness = scored[true_best_idx].1.fitness;
+                }
+            }
+        }
+
+        // Sort exactly once, after all fitness modifications (stable, like
+        // Python's sorted()).
+        scored.sort_by(|a, b| {
+            b.1.fitness.partial_cmp(&a.1.fitness).unwrap_or(std::cmp::Ordering::Equal)
+        });
+        self.exact_pool = scored.iter().filter(|(_, sc)| sc.exact).cloned().collect();
+
+        // Anti-stagnation: adaptive shock.
+        if new_best {
+            self.stagnation = 0;
+            self.current_window = self.cfg.stagnation_window;
+            self.shock_remaining = 0;
+        } else if self.shock_remaining == 0 {
+            self.stagnation += 1;
+        }
+        if !self.solved
+            && self.cfg.stagnation_window > 0
+            && self.shock_remaining == 0
+            && self.stagnation >= self.current_window
+        {
+            self.shock_remaining = self.cfg.shock_duration;
+            self.shocks += 1;
+            self.stagnation = 0;
+            self.current_window = self
+                .cfg
+                .stagnation_max
+                .min((self.current_window as f64 * self.cfg.stagnation_factor) as u64);
+        }
+        self.shock_now = self.shock_remaining > 0;
+        if self.shock_now {
+            self.shock_remaining -= 1;
+        }
+
+        // Solve detection scans the WHOLE population, not just the leader.
+        let solved_now = !self.solved && scored.iter().any(|(_, sc)| sc.exact);
+        if solved_now {
+            self.solved = true;
+            self.solved_gen = Some(self.generation);
+        }
+        for (node, sc) in &scored {
+            if sc.exact && self.shortest_exact.as_ref().is_none_or(|s| sc.size < s.score.size) {
+                self.shortest_exact = Some(Best { node: node.clone(), score: sc.clone() });
+            }
+        }
+
+        self.collect_curiosities(&scored);
+
+        // Top-10 by fitness, skipping invalid / shrink-overridden entries
+        // and deduplicating by values.
+        let mut top = Vec::new();
+        let mut seen_values: Vec<Vec<f64>> = Vec::new();
+        for (node, sc) in &scored {
+            if top.len() >= 10 {
+                break;
+            }
+            if sc.fitness == INVALID_FITNESS && !self.solved {
+                continue;
+            }
+            if self.solved && !sc.exact {
+                continue;
+            }
+            if let Some(values) = &sc.values {
+                let key: Vec<f64> = values.iter().map(|v| py_round(*v, 4)).collect();
+                if seen_values.contains(&key) {
+                    continue;
+                }
+                seen_values.push(key);
+            }
+            top.push(json!({
+                "text": node.to_text(),
+                "ast": node.to_json(),
+                "fitness": py_round(sc.fitness, 6),
+                "size": sc.size,
+                "error": if sc.error.is_infinite() { Value::Null }
+                         else { json!(py_round(sc.error, 8)) },
+                "values": match &sc.values {
+                    None => Value::Null,
+                    Some(v) => json!(v.iter().map(|x| py_round(*x, 6)).collect::<Vec<_>>()),
+                },
+            }));
+        }
+
+        // The UI shows the historical best, so the displayed error does
+        // not jump around when fitness sharing penalizes clones.
+        let mut display_best = self
+            .best_ever
+            .clone()
+            .unwrap_or_else(|| Best { node: scored[0].0.clone(), score: scored[0].1.clone() });
+        if self.solved {
+            if let Some(shortest) = &self.shortest_exact {
+                display_best = shortest.clone();
+            }
+        }
+
+        let result = GenerationResult {
+            generation: self.generation,
+            best: display_best,
+            new_best,
+            solved_now,
+            solved: self.solved,
+            shock: self.shock_now,
+            shock_window: if self.shock_now { self.current_window } else { 0 },
+            top,
+            stats,
+            elapsed_ms: started.elapsed().as_secs_f64() * 1000.0,
+            population: self.cfg.population,
+        };
+        self.generation += 1;
+        self.population = self.breed(&scored);
+        result
+    }
+
+    // -- breeding -------------------------------------------------------
+
+    fn breed(&mut self, scored: &[(Node, Score)]) -> Vec<Node> {
+        let cfg = self.cfg.clone();
+        let elite: Vec<Node> = if self.solved {
+            // Elites must stay exact: a short almost-correct tree could
+            // outscore a long exact one and drag the population back.
+            let mut exact = self.exact_pool.clone();
+            exact.sort_by_key(|(_, sc)| sc.size);
+            let pool: &[(Node, Score)] = if exact.is_empty() { scored } else { &exact };
+            pool.iter().take(cfg.elitism).map(|(n, _)| n.clone()).collect()
+        } else {
+            scored.iter().take(cfg.elitism).map(|(n, _)| n.clone()).collect()
+        };
+        let mut offspring: Vec<Node> = Vec::new();
+        // Random immigrants: a constant trickle of fresh trees keeps
+        // baseline diversity from collapsing into clones.
+        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+        let immigrants = (cfg.population as f64 * cfg.random_immigrants) as usize;
+        for _ in 0..immigrants {
+            if elite.len() + offspring.len() < cfg.population {
+                offspring.push(random_tree(
+                    &mut self.rng,
+                    3,
+                    true,
+                    &self.ops,
+                    &self.funcs,
+                    &self.specials,
+                ));
+            }
+        }
+        while elite.len() + offspring.len() < cfg.population {
+            if self.shock_now && self.rng.random() < cfg.shock_fraction {
+                offspring.push(random_tree(
+                    &mut self.rng,
+                    3,
+                    true,
+                    &self.ops,
+                    &self.funcs,
+                    &self.specials,
+                ));
+                continue;
+            }
+            let a = self.tournament(scored);
+            let mut child = if self.rng.random() < cfg.p_crossover {
+                let b = self.tournament(scored);
+                crossover(
+                    &mut self.rng,
+                    &a,
+                    &b,
+                    cfg.max_depth,
+                    &self.ops,
+                    &self.funcs,
+                    &self.specials,
+                )
+            } else {
+                a
+            };
+            if self.solved {
+                if self.rng.random() < 0.4 {
+                    child = shrink_mutation(&mut self.rng, &child, &self.specials);
+                }
+                if self.rng.random() < cfg.p_mutate {
+                    child = subtree_mutation(
+                        &mut self.rng,
+                        &child,
+                        cfg.max_depth,
+                        &self.ops,
+                        &self.funcs,
+                        &self.specials,
+                    );
+                }
+            } else {
+                if self.rng.random() < cfg.p_mutate {
+                    child = subtree_mutation(
+                        &mut self.rng,
+                        &child,
+                        cfg.max_depth,
+                        &self.ops,
+                        &self.funcs,
+                        &self.specials,
+                    );
+                }
+                if self.rng.random() < 0.05 {
+                    child = point_mutation(
+                        &mut self.rng,
+                        &child,
+                        &self.ops,
+                        &self.funcs,
+                        &self.specials,
+                    );
+                }
+            }
+            offspring.push(child);
+        }
+        let mut population = elite;
+        population.extend(offspring);
+        population
+    }
+
+    fn tournament(&mut self, scored: &[(Node, Score)]) -> Node {
+        // During shrink breed only within the exact pool: with two elites in
+        // 500 trees a blind tournament never picks them.
+        let exact =
+            if self.solved && self.exact_pool.len() >= 2 { &self.exact_pool[..] } else { &[] };
+        if !exact.is_empty() {
+            let n = exact.len();
+            let idx = self.rng.randbelow(n);
+            let mut winner = exact[idx].0.clone();
+            let mut win_fit = exact[idx].1.fitness;
+            for _ in 0..self.cfg.tournament.saturating_sub(1) {
+                let (node, sc) = &exact[self.rng.randbelow(n)];
+                if sc.fitness > win_fit {
+                    winner = node.clone();
+                    win_fit = sc.fitness;
+                }
+            }
+            return winner;
+        }
+        let n = scored.len();
+        let idx = self.rng.randbelow(n);
+        let mut winner = scored[idx].0.clone();
+        let mut win_fit = scored[idx].1.fitness;
+        for _ in 0..self.cfg.tournament.saturating_sub(1) {
+            let (node, sc) = &scored[self.rng.randbelow(n)];
+            if sc.fitness > win_fit {
+                winner = node.clone();
+                win_fit = sc.fitness;
+            }
+        }
+        winner
+    }
+
+    // -- statistics -----------------------------------------------------
+
+    fn stats(scored: &[(Node, Score)]) -> Value {
+        let all_scores: Vec<&Score> = scored.iter().map(|(_, s)| s).collect();
+        let sizes: Vec<usize> = all_scores.iter().map(|s| s.size).collect();
+        let mut hist = vec![0usize; SIZE_HIST_BINS];
+        for s in &sizes {
+            hist[(*s).min(SIZE_HIST_BINS) - 1] += 1;
+        }
+        let valid: Vec<&&Score> = all_scores.iter().filter(|s| s.values.is_some()).collect();
+        // Denominator is the VALID count: shock trees are often invalid.
+        let mut distinct: Vec<Vec<f64>> = Vec::new();
+        for s in &valid {
+            if let Some(values) = &s.values {
+                let key: Vec<f64> = values.iter().map(|v| py_round(*v, 4)).collect();
+                if !distinct.contains(&key) {
+                    distinct.push(key);
+                }
+            }
+        }
+        let diversity = distinct.len() as f64 / valid.len().max(1) as f64;
+
+        // max by fitness: the FIRST maximum wins, like Python's max
+        let mut best_score = all_scores[0];
+        for s in &all_scores {
+            if s.fitness > best_score.fitness {
+                best_score = s;
+            }
+        }
+
+        let mean_error = if valid.is_empty() {
+            Value::Null
+        } else {
+            let sum: f64 = py_sum(valid.iter().map(|s| s.error));
+            json!(py_round(sum / valid.len() as f64, 8))
+        };
+        json!({
+            "best_fitness": py_round(best_score.fitness, 6),
+            "mean_fitness": py_round(py_sum(all_scores.iter().map(|s| s.fitness)) / all_scores.len() as f64, 6),
+            "best_error": if best_score.error.is_infinite() { Value::Null }
+                          else { json!(py_round(best_score.error, 8)) },
+            "mean_error": mean_error,
+            "mean_size": py_round(sizes.iter().sum::<usize>() as f64 / sizes.len() as f64, 2),
+            "best_size": best_score.size,
+            "size_hist": hist,
+            "diversity": py_round(diversity, 4),
+            "valid_frac": py_round(valid.len() as f64 / all_scores.len() as f64, 4),
+        })
+    }
+
+    fn collect_curiosities(&mut self, scored: &[(Node, Score)]) {
+        for (node, sc) in scored {
+            if sc.values.is_none()
+                || sc.exact
+                || sc.error >= CURIOSITY_MAX_ERROR
+                || sc.size < CURIOSITY_MIN_SIZE
+            {
+                continue;
+            }
+            let key: Vec<f64> = sc
+                .values
+                .as_ref()
+                .map(|v| v.iter().map(|x| py_round(*x, 6)).collect())
+                .unwrap_or_default();
+            match self.curiosities.iter_mut().find(|(k, _, _)| *k == key) {
+                Some((_, best, gen_no)) => {
+                    if sc.size > best.score.size {
+                        *best = Best { node: node.clone(), score: sc.clone() };
+                        *gen_no = self.generation;
+                    }
+                }
+                None => self.curiosities.push((
+                    key,
+                    Best { node: node.clone(), score: sc.clone() },
+                    self.generation,
+                )),
+            }
+        }
+        if self.curiosities.len() > CURIOSITY_CAP {
+            // Keep the most absurd (largest) ones.
+            self.curiosities.sort_by_key(|(_, best, _)| std::cmp::Reverse(best.score.size));
+            self.curiosities.truncate(CURIOSITY_CAP);
+        }
+    }
+
+    /// The curiosity gallery rows (largest first).
+    #[must_use]
+    pub fn curiosity_payloads(&self, limit: usize) -> Vec<Value> {
+        let mut entries = self.curiosities.clone();
+        entries.sort_by_key(|(_, best, _)| std::cmp::Reverse(best.score.size));
+        entries
+            .iter()
+            .take(limit)
+            .map(|(_, best, gen_no)| json!({"formula": best.payload(), "gen": gen_no}))
+            .collect()
+    }
+}

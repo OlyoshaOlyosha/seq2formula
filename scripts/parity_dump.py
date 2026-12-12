@@ -56,7 +56,7 @@ def enc(value):
 def main():
     rng = random.Random(7)
     cases = []
-    for _ in range(300):
+    for _ in range(1000):
         tree = rand_tree(rng, 3)
         seq = [float(rng.randint(1, 20)) for _ in range(rng.randint(1, 6))]
         score = score_candidate(tree, seq, 0.02)

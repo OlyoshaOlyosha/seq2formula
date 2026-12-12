@@ -357,9 +357,10 @@ pub fn const_weight(value: f64) -> f64 {
     if value.abs() < 1.0 {
         return 1.0; // halves are primitives (0.5, 1.5 build rational puzzles)
     }
-    // Python: len(str(int(abs(value)))) over the truncated integer.
-    let digits = format!("{}", value.abs().trunc() as i128).len();
-    digits as f64
+    // Python: len(str(int(abs(value)))). Format the truncated value in
+    // full decimal - an i128 cast would saturate for huge constants
+    // (1.6e60 has 61 digits) and undercount the parsimony.
+    format!("{:.0}", value.abs().trunc()).len() as f64
 }
 
 /// Human-readable number, mirroring Python's `_num_text`: π/e by value,
@@ -400,10 +401,13 @@ fn format_six_sig(value: f64) -> String {
         // "0.123457e-6" style: mantissa then the exponent.
         let mantissa: f64 = value / 10f64.powi(exp);
         let rounded: f64 = (mantissa * 10f64.powi(SIG - 1)).round() / 10f64.powi(SIG - 1);
-        let mut text = format!("{rounded}");
-        if !text.contains('.') {
-            text.push_str(".0");
-        }
+        // %g strips trailing zeros from the mantissa: 8e-06, not 8.0e-06.
+        let text = format!("{rounded}");
+        let text = if text.contains('.') {
+            text.trim_end_matches('0').trim_end_matches('.')
+        } else {
+            &text
+        };
         format!("{text}e{}{:02}", if exp < 0 { '-' } else { '+' }, exp.abs())
     }
 }

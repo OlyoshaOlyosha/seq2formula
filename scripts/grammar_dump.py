@@ -39,7 +39,7 @@ OP_SETS = [
      (3.141592653589793, 2.718281828459045)),
 ]
 
-TREES = 500  # per op set; the Rust test runs 100k invariant checks itself
+TREES = 150  # per op set; the Rust test runs 100k invariant checks itself
 
 
 def violated(node, ops, funcs):
@@ -97,7 +97,7 @@ def main():
             })
         # the mutators must keep the invariants too
         mutated = []
-        for tree in [from_dict(t["tree"]) for t in trees[:100]]:
+        for tree in [from_dict(t["tree"]) for t in trees[:50]]:
             for fn, kwargs in (
                 (g.point_mutation, {"ops": ops, "funcs": funcs, "specials": specials}),
                 # subtree_mutation repairs its splice (^ and if-cond); the

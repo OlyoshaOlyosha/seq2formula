@@ -83,7 +83,7 @@ Done:
   and random trees.
 - Drawing a full generation's worth of trees is not slower than Python.
 
-### 4. GP search
+### 4. GP search (done)
 
 `engine/gp.py` -> `crates/engine/src/gp.rs` on `rayon`.
 
@@ -192,4 +192,19 @@ Done:
   Found while porting: `point_mutation` can leave a fork with a
   non-comparison cond in Python too - `ensure_grammar` repairs it if a
   caller asks, the GP loop does not.
-- Stage 4 (GP search) - next.
+- Stage 4 (GP search) - done: `crates/engine/src/gp.rs` (config, `Best`,
+  `GenerationResult` payloads, `GPEngine` with the adaptive shock, fitness
+  sharing, shrink phase and curiosities; scoring runs on rayon).
+  `crates/engine/tests/gp_parity.rs` replays Python's `random.Random`
+  stream: 3 fixture runs match generation by generation (payloads and
+  whole populations), and all T1-T3 puzzles solve exactly where Python
+  solves them (34/36 with seed 1, same solving generation and shortest
+  size). Speed: 717 vs 132 gens/s, pop 500 (5.4x, 20 cores).
+  Bugs found and fixed on the way: CPython 3.12+ `sum()` uses compensated
+  summation (now `fitness::py_sum`); `-0.0`/`0.0` are one key in Python's
+  clone counter but not in a bit-keyed map; `const_weight` saturated on
+  huge constants; `fact(NaN)` returned `0!`; `0 ** negative` and overflowing
+  `**` are invalid in Python but were finite/`inf` in Rust; `%g` mantissa
+  formatting. After the fixes the fitness of 1000 random trees matches
+  Python bit for bit.
+- Stage 5 (curve mode) - next.

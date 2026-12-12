@@ -18,7 +18,7 @@ use serde_json::Value;
 fn matches_python_on_random_trees() {
     let raw = include_str!("fixtures/parity.json");
     let cases: Vec<Value> = serde_json::from_str(raw).expect("fixture parses");
-    assert_eq!(cases.len(), 300);
+    assert_eq!(cases.len(), 1000);
 
     for (i, case) in cases.iter().enumerate() {
         let tree = Node::from_json(&case["tree"]).unwrap_or_else(|e| panic!("case {i}: {e}"));
@@ -77,15 +77,16 @@ fn num(value: &Value) -> f64 {
     }
 }
 
-/// Bit-close comparison that treats NaN as equal to NaN.
-#[allow(clippy::float_cmp)] // equality is the first (cheap) check, on purpose
+/// Exact comparison that treats NaN as equal to NaN. Rust and Python
+/// agree bit for bit here now (the one real difference found was the
+/// compensated sum in Python's `sum()`, mirrored in `fitness::py_sum`), so
+/// no tolerance is needed - it would hide regressions like a naive sum.
+#[allow(clippy::float_cmp)] // exact comparison on purpose
 fn same(a: f64, b: f64) -> bool {
     if a.is_nan() || b.is_nan() {
         return a.is_nan() && b.is_nan();
     }
-    if a == b {
-        return true;
-    }
-    let scale = a.abs().max(b.abs()).max(1.0);
-    (a - b).abs() <= 1e-9 * scale
+    // 0.0 == -0.0: a signed zero can differ where Python returns an int 0
+    // (math.floor) - the value is the same.
+    a == b
 }

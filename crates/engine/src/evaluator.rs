@@ -26,6 +26,11 @@ fn cbrt(x: f64) -> f64 {
 /// running product accumulates rounding error at every step and drifts
 /// from Python at large k (parity caught it at 100!).
 fn fact(x: f64) -> Option<f64> {
+    // NaN/inf first: every comparison below is false for NaN, and Python
+    // raises on int(nan) - the candidate must be invalid, not 0!.
+    if !x.is_finite() {
+        return None;
+    }
     let k = x.round();
     if (x - k).abs() > 1e-9 || k < 0.0 || k > 170.0 {
         return None;
@@ -151,7 +156,25 @@ fn binop(op: BinOpKind, left: f64, right: f64) -> EvalResult {
         BinOpKind::Gt => {
             return Some(if left > right { 1.0 } else { 0.0 });
         }
-        BinOpKind::Pow => left.powf(right),
+        BinOpKind::Pow => {
+            // 0 ** negative raises ZeroDivisionError in Python.
+            if left == 0.0 && right < 0.0 {
+                return None;
+            }
+            let v = left.powf(right);
+            // A fractional power of a negative base is complex in Python
+            // (never a valid candidate); f64 gives NaN here. Reject it
+            // now instead of letting NaN leak into comparisons/functions.
+            if v.is_nan() {
+                return None;
+            }
+            // Python raises OverflowError when ** overflows (Rust returns
+            // inf): the candidate is invalid, not merely huge.
+            if v.is_infinite() && left.is_finite() && right.is_finite() {
+                return None;
+            }
+            v
+        }
     };
     Some(v)
 }

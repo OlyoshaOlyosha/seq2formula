@@ -5,11 +5,13 @@
 
 pub mod evaluator;
 pub mod fitness;
+pub mod gp;
 pub mod grammar;
 pub mod nodes;
 
 pub use evaluator::{evaluate, evaluate_all};
 pub use fitness::{Score, score_candidate};
+pub use gp::{Best, GPConfig, GPEngine, GenerationResult};
 pub use nodes::{BinOpKind, Node, UnaryFn};
 
 /// Version of the migration scaffold, not of the product.

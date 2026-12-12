@@ -19,6 +19,28 @@ pub const EPS: f64 = 1e-9;
 /// fitness.
 pub const INVALID_FITNESS: f64 = -1.0;
 
+/// The sum the built-in `sum()` computes for floats in Python 3.12+: it
+/// uses Neumaier compensated summation, so a naive fold drifts in the
+/// last bit. Mirrored here because fitness values feed selection.
+#[must_use]
+pub fn py_sum(values: impl IntoIterator<Item = f64>) -> f64 {
+    let mut total = 0.0_f64;
+    let mut compensation = 0.0_f64;
+    for value in values {
+        let t = total + value;
+        if total.abs() >= value.abs() {
+            compensation += (total - t) + value;
+        } else {
+            compensation += (value - t) + total;
+        }
+        total = t;
+    }
+    if compensation != 0.0 && compensation.is_finite() {
+        total += compensation;
+    }
+    total
+}
+
 /// Relative error of one term, capped at 1.
 #[must_use]
 pub fn term_error(got: f64, target: f64) -> f64 {
@@ -52,7 +74,7 @@ pub fn score_candidate(node: &Node, seq: &[f64], parsimony: f64) -> Score {
     };
     let errors: Vec<f64> =
         values.iter().zip(seq).map(|(got, target)| term_error(*got, *target)).collect();
-    let error = errors.iter().sum::<f64>() / errors.len() as f64;
+    let error = py_sum(errors.iter().copied()) / errors.len() as f64;
     let exact = errors.iter().all(|e| *e < EPS);
     let fitness = (1.0 - error) - parsimony * tree_size as f64;
     Score { fitness, error, exact, values: Some(values), errors: Some(errors), size: tree_size }
