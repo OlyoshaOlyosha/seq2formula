@@ -3,22 +3,27 @@
 //! Reference implementation: `engine/` in the repository root until the
 //! cut-over (2.0.0). See `MIGRATION.md` for the porting plan.
 
+pub mod evaluator;
+pub mod fitness;
+pub mod nodes;
+
+pub use evaluator::{evaluate, evaluate_all};
+pub use fitness::{Score, score_candidate};
+pub use nodes::{BinOpKind, Node, UnaryFn};
+
 /// Version of the migration scaffold, not of the product.
 pub const SCAFFOLD_VERSION: &str = env!("CARGO_PKG_VERSION");
-
-/// Sanity check that the workspace builds and tests run.
-#[must_use]
-pub fn scaffold_ready() -> bool {
-    true
-}
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
-    fn scaffold_is_ready() {
-        assert!(scaffold_ready());
-        assert_eq!(SCAFFOLD_VERSION, "0.1.0");
+    fn the_ported_pipeline_scores_a_sequence() {
+        // 2^n solves [2, 4, 8] exactly.
+        let tree = Node::binop(BinOpKind::Pow, Node::Const(2.0), Node::Var);
+        let score = score_candidate(&tree, &[2.0, 4.0, 8.0], 0.02);
+        assert!(score.exact);
+        assert_eq!(score.values, Some(vec![2.0, 4.0, 8.0]));
     }
 }

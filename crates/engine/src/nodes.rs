@@ -1,0 +1,502 @@
+//! Formula AST: node types, size metrics and JSON serialization.
+//!
+//! Ported from `engine/nodes.py`. The AST is the single currency of the
+//! system: the GP engine breeds trees, the evaluator scores them, and the
+//! same JSON form crosses the WebSocket so the page can render formulas
+//! with `KaTeX`. Trees are immutable (owned `Box` nodes), which keeps clones
+//! cheap to reason about for the diversity/dedupe logic.
+//!
+//! [`Node`] is the formula tree type.
+
+use serde::{Deserialize, Serialize};
+use std::fmt::Write as _;
+
+/// Serialization depth cap: `from_json` is fed WebSocket/JSON data, so a
+/// hostile or corrupt payload must not blow the stack.
+pub const MAX_JSON_DEPTH: usize = 64;
+
+/// Math constants, mirroring `math.pi` / `math.e` in Python.
+pub const PI: f64 = std::f64::consts::PI;
+pub const E: f64 = std::f64::consts::E;
+
+/// Grammar v2 unary functions (`UnOp` nodes).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum UnaryFn {
+    Sqrt,
+    Cbrt,
+    Fact,
+    Abs,
+    Floor,
+    Sin,
+    Cos,
+    Tan,
+    Ln,
+}
+
+impl UnaryFn {
+    /// Every variant, in the same order as Python's `UNARY_FUNCS`.
+    pub const ALL: [Self; 9] = [
+        Self::Sqrt,
+        Self::Cbrt,
+        Self::Fact,
+        Self::Abs,
+        Self::Floor,
+        Self::Sin,
+        Self::Cos,
+        Self::Tan,
+        Self::Ln,
+    ];
+
+    /// The token used in JSON and text, e.g. `"sqrt"`.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Sqrt => "sqrt",
+            Self::Cbrt => "cbrt",
+            Self::Fact => "fact",
+            Self::Abs => "abs",
+            Self::Floor => "floor",
+            Self::Sin => "sin",
+            Self::Cos => "cos",
+            Self::Tan => "tan",
+            Self::Ln => "ln",
+        }
+    }
+
+    /// Parse from the token; `None` for an unknown name.
+    #[must_use]
+    pub fn from_str_opt(s: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|f| f.as_str() == s)
+    }
+}
+
+/// Binary operators: arithmetic plus the comparison ops (grammar v3).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum BinOpKind {
+    #[serde(rename = "+")]
+    Add,
+    #[serde(rename = "-")]
+    Sub,
+    #[serde(rename = "*")]
+    Mul,
+    #[serde(rename = "/")]
+    Div,
+    #[serde(rename = "mod")]
+    Mod,
+    #[serde(rename = "^")]
+    Pow,
+    /// Comparison `<`, evaluates to 1.0 / 0.0.
+    #[serde(rename = "<")]
+    Lt,
+    /// Comparison `>`, evaluates to 1.0 / 0.0.
+    #[serde(rename = ">")]
+    Gt,
+}
+
+impl BinOpKind {
+    /// The token used in JSON and text, e.g. `"+"`.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Add => "+",
+            Self::Sub => "-",
+            Self::Mul => "*",
+            Self::Div => "/",
+            Self::Mod => "mod",
+            Self::Pow => "^",
+            Self::Lt => "<",
+            Self::Gt => ">",
+        }
+    }
+
+    /// Parse from the token; `None` for an unknown operator.
+    #[must_use]
+    pub fn from_str_opt(s: &str) -> Option<Self> {
+        [Self::Add, Self::Sub, Self::Mul, Self::Div, Self::Mod, Self::Pow, Self::Lt, Self::Gt]
+            .into_iter()
+            .find(|op| op.as_str() == s)
+    }
+
+    /// Rendering precedence, mirroring Python's `_PREC`.
+    #[must_use]
+    const fn prec(self) -> i32 {
+        match self {
+            Self::Add | Self::Sub | Self::Mod => 1,
+            Self::Mul | Self::Div => 2,
+            Self::Pow => 4,
+            Self::Lt | Self::Gt => 0,
+        }
+    }
+}
+
+/// Formula tree.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Node {
+    Const(f64),
+    Var,
+    Neg(Box<Node>),
+    UnOp(UnaryFn, Box<Node>),
+    BinOp(BinOpKind, Box<Node>, Box<Node>),
+    If(Box<Node>, Box<Node>, Box<Node>),
+}
+
+impl Node {
+    /// Convenience constructor for a binary node.
+    #[must_use]
+    pub fn binop(op: BinOpKind, left: Node, right: Node) -> Self {
+        Self::BinOp(op, Box::new(left), Box::new(right))
+    }
+
+    /// Number of nodes in the tree (the parsimony measure).
+    #[must_use]
+    pub fn size(&self) -> usize {
+        match self {
+            Self::Const(_) | Self::Var => 1,
+            Self::Neg(child) | Self::UnOp(_, child) => 1 + child.size(),
+            Self::BinOp(_, left, right) => 1 + left.size() + right.size(),
+            Self::If(cond, then, otherwise) => 1 + cond.size() + then.size() + otherwise.size(),
+        }
+    }
+
+    /// Tree depth (a leaf is 1).
+    #[must_use]
+    pub fn depth(&self) -> usize {
+        match self {
+            Self::Const(_) | Self::Var => 1,
+            Self::Neg(child) | Self::UnOp(_, child) => 1 + child.depth(),
+            Self::BinOp(_, left, right) => 1 + left.depth().max(right.depth()),
+            Self::If(cond, then, otherwise) => {
+                1 + cond.depth().max(then.depth()).max(otherwise.depth())
+            }
+        }
+    }
+
+    /// Complexity of a tree: basic arithmetic is cheap, exotic ops and
+    /// large constants are expensive. Used for parsimony so the search
+    /// prefers `2*n+1` over `(n mod 4)!` or `1000*n/500` even when both
+    /// are exact.
+    #[must_use]
+    pub fn weighted_size(&self) -> f64 {
+        match self {
+            Self::BinOp(op, left, right) => {
+                // Exponentiation is as fundamental as multiplication;
+                // modulo is a "patch" operation.
+                let weight = if *op == BinOpKind::Mod { 2.0 } else { 1.0 };
+                weight + left.weighted_size() + right.weighted_size()
+            }
+            // A fork is structural overhead like a function call (2.0)
+            // and pays for its three subtrees, so degenerate if-branches
+            // lose to the bare branch on parsimony.
+            Self::If(cond, then, otherwise) => {
+                2.0 + cond.weighted_size() + then.weighted_size() + otherwise.weighted_size()
+            }
+            Self::UnOp(_, child) => 2.0 + child.weighted_size(),
+            Self::Neg(child) => 1.0 + child.weighted_size(),
+            Self::Const(value) => const_weight(*value),
+            Self::Var => 1.0,
+        }
+    }
+
+    /// Infix text with minimal parentheses, by precedence. Mirrors
+    /// Python's `to_text`.
+    #[must_use]
+    pub fn to_text(&self) -> String {
+        let mut out = String::new();
+        self.fmt_into(&mut out, 0);
+        out
+    }
+
+    fn fmt_into(&self, out: &mut String, parent_prec: i32) {
+        match self {
+            Self::Const(value) => out.push_str(&num_text(*value)),
+            Self::Var => out.push('n'),
+            // Unary minus binds looser than ^ and tighter than * /.
+            Self::Neg(child) => {
+                out.push('-');
+                child.fmt_into(out, NEG_PREC);
+            }
+            Self::If(cond, then, otherwise) => {
+                // Bind loosest: only the root renders without parens,
+                // anything combined with an operator wraps the whole fork.
+                let mut text = String::new();
+                text.push_str("if ");
+                cond.fmt_into(&mut text, 0);
+                text.push_str(" then ");
+                then.fmt_into(&mut text, 1);
+                text.push_str(" else ");
+                otherwise.fmt_into(&mut text, 1);
+                if parent_prec > 0 {
+                    let _ = write!(out, "({text})");
+                } else {
+                    out.push_str(&text);
+                }
+            }
+            Self::UnOp(f, child) => {
+                if *f == UnaryFn::Fact {
+                    fact_text(child, out);
+                    out.push('!');
+                } else {
+                    let _ = write!(out, "{}(", f.as_str());
+                    child.fmt_into(out, 0);
+                    out.push(')');
+                }
+            }
+            Self::BinOp(op, left, right) => {
+                let mut text = String::new();
+                left.fmt_into(&mut text, op.prec());
+                // Fold a negative constant into the operator (n + -3 -> n-3).
+                let neg_value = if matches!(op, BinOpKind::Add | BinOpKind::Sub) {
+                    neg_const(right)
+                } else {
+                    None
+                };
+                if let Some(v) = neg_value {
+                    text.push_str(if *op == BinOpKind::Add { " - " } else { " + " });
+                    text.push_str(&num_text(v.abs()));
+                } else {
+                    text.push(' ');
+                    text.push_str(op.as_str());
+                    text.push(' ');
+                    right.fmt_into(&mut text, op.prec() + 1);
+                }
+                if op.prec() < parent_prec {
+                    let _ = write!(out, "({text})");
+                } else {
+                    out.push_str(&text);
+                }
+            }
+        }
+    }
+
+    /// Compact JSON form: `c`=const, `n`=var, `~`=neg, `f`=unary
+    /// function, binary op letter / `mod`, `if`=ternary fork.
+    #[must_use]
+    pub fn to_json(&self) -> serde_json::Value {
+        use serde_json::json;
+        match self {
+            Self::Const(value) => json!({"t": "c", "v": value}),
+            Self::Var => json!({"t": "n"}),
+            Self::Neg(child) => json!({"t": "~", "x": child.to_json()}),
+            Self::UnOp(f, child) => json!({"t": "f", "n": f.as_str(), "x": child.to_json()}),
+            Self::If(cond, then, otherwise) => json!({
+                "t": "if",
+                "c": cond.to_json(),
+                "a": then.to_json(),
+                "b": otherwise.to_json(),
+            }),
+            Self::BinOp(op, left, right) => {
+                json!({"t": op.as_str(), "l": left.to_json(), "r": right.to_json()})
+            }
+        }
+    }
+
+    /// Rebuild from the compact JSON form. Mirrors Python's `from_dict`,
+    /// including its validation and the depth cap.
+    pub fn from_json(value: &serde_json::Value) -> Result<Self, String> {
+        Self::from_json_at(value, 0)
+    }
+
+    fn from_json_at(value: &serde_json::Value, depth: usize) -> Result<Self, String> {
+        if depth > MAX_JSON_DEPTH {
+            return Err("formula AST too deep".to_string());
+        }
+        let obj = value
+            .as_object()
+            .filter(|o| o.contains_key("t"))
+            .ok_or_else(|| "bad AST node: expected dict with 't'".to_string())?;
+        let kind = obj["t"].as_str().unwrap_or_default();
+        match kind {
+            "c" => {
+                let v = obj
+                    .get("v")
+                    .and_then(serde_json::Value::as_f64)
+                    .ok_or_else(|| "bad constant value".to_string())?;
+                Ok(Self::Const(v))
+            }
+            "n" => Ok(Self::Var),
+            "~" => Ok(Self::Neg(Box::new(Self::from_json_at(&obj["x"], depth + 1)?))),
+            "f" => {
+                let name = obj["n"].as_str().unwrap_or_default();
+                let f = UnaryFn::from_str_opt(name)
+                    .ok_or_else(|| format!("unknown function: {name:?}"))?;
+                Ok(Self::UnOp(f, Box::new(Self::from_json_at(&obj["x"], depth + 1)?)))
+            }
+            "if" => {
+                for key in ["c", "a", "b"] {
+                    if !obj.contains_key(key) {
+                        return Err("bad if-node: missing branch".to_string());
+                    }
+                }
+                Ok(Self::If(
+                    Box::new(Self::from_json_at(&obj["c"], depth + 1)?),
+                    Box::new(Self::from_json_at(&obj["a"], depth + 1)?),
+                    Box::new(Self::from_json_at(&obj["b"], depth + 1)?),
+                ))
+            }
+            _ => match BinOpKind::from_str_opt(kind) {
+                Some(op) => Ok(Self::BinOp(
+                    op,
+                    Box::new(Self::from_json_at(&obj["l"], depth + 1)?),
+                    Box::new(Self::from_json_at(&obj["r"], depth + 1)?),
+                )),
+                None => Err(format!("unknown AST node type: {kind:?}")),
+            },
+        }
+    }
+}
+
+const NEG_PREC: i32 = 3;
+
+/// Parsimony cost of a constant. Small ints and halves are atomic
+/// primitives (they ARE the answer to many puzzles); 1000 is a compound
+/// value that just happens to have short notation. Cost grows with the
+/// digit count.
+#[must_use]
+pub fn const_weight(value: f64) -> f64 {
+    if value.abs() < 1.0 {
+        return 1.0; // halves are primitives (0.5, 1.5 build rational puzzles)
+    }
+    // Python: len(str(int(abs(value)))) over the truncated integer.
+    let digits = format!("{}", value.abs().trunc() as i128).len();
+    digits as f64
+}
+
+/// Human-readable number, mirroring Python's `_num_text`: π/e by value,
+/// integers without a decimal part, otherwise 6 significant digits.
+#[must_use]
+pub fn num_text(value: f64) -> String {
+    if (value - PI).abs() < 1e-12 {
+        return "π".to_string();
+    }
+    if (value - E).abs() < 1e-12 {
+        return "e".to_string();
+    }
+    if (value - value.trunc()).abs() < f64::EPSILON && value.abs() < 1e15 {
+        return format!("{}", value as i64);
+    }
+    format_six_sig(value)
+}
+
+/// Python's `f"{value:.6g}"`: 6 significant digits, scientific notation
+/// when the exponent is < -4 or >= 6, otherwise fixed, trailing zeros
+/// stripped. Hand-rolled because Rust's `{:g}` is not a thing.
+fn format_six_sig(value: f64) -> String {
+    const SIG: i32 = 6;
+    if value == 0.0 {
+        return "0".to_string();
+    }
+    let exp = value.abs().log10().floor() as i32;
+    // Fixed notation for exponents in -4..SIG, like Python's %g.
+    if (-4..SIG).contains(&exp) {
+        let decimals = (SIG - 1 - exp).max(0) as usize;
+        let text = format!("{value:.decimals$}");
+        if text.contains('.') {
+            text.trim_end_matches('0').trim_end_matches('.').to_string()
+        } else {
+            text
+        }
+    } else {
+        // "0.123457e-6" style: mantissa then the exponent.
+        let mantissa: f64 = value / 10f64.powi(exp);
+        let rounded: f64 = (mantissa * 10f64.powi(SIG - 1)).round() / 10f64.powi(SIG - 1);
+        let mut text = format!("{rounded}");
+        if !text.contains('.') {
+            text.push_str(".0");
+        }
+        format!("{text}e{}{:02}", if exp < 0 { '-' } else { '+' }, exp.abs())
+    }
+}
+
+/// `!` binds tightest: only a bare variable, a non-negative constant or
+/// an already-parenthesized non-`!` function call goes without parens
+/// (mirrors Python's `_fact_text`; `n!!` would be ambiguous to read).
+fn fact_text(child: &Node, out: &mut String) {
+    match child {
+        Node::Var => child.fmt_into(out, 0),
+        Node::Const(v) if *v >= 0.0 => child.fmt_into(out, 0),
+        Node::UnOp(f, _) if *f != UnaryFn::Fact => child.fmt_into(out, 0),
+        _ => {
+            out.push('(');
+            child.fmt_into(out, 0);
+            out.push(')');
+        }
+    }
+}
+
+/// A negative constant stored as `Const(-3)`.
+fn neg_const(node: &Node) -> Option<f64> {
+    match node {
+        Node::Const(v) if *v < 0.0 => Some(*v),
+        _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn c(v: f64) -> Node {
+        Node::Const(v)
+    }
+
+    #[test]
+    fn size_and_depth() {
+        let tree =
+            Node::binop(BinOpKind::Add, Node::binop(BinOpKind::Mul, c(2.0), Node::Var), c(1.0));
+        assert_eq!(tree.size(), 5);
+        assert_eq!(tree.depth(), 3);
+    }
+
+    #[test]
+    fn weighted_size_prefers_short() {
+        let simple =
+            Node::binop(BinOpKind::Add, Node::binop(BinOpKind::Mul, c(2.0), Node::Var), c(1.0));
+        let monster =
+            Node::UnOp(UnaryFn::Fact, Box::new(Node::binop(BinOpKind::Mod, Node::Var, c(4.0))));
+        assert!(simple.weighted_size() < monster.weighted_size());
+    }
+
+    #[test]
+    fn text_rendering_matches_python_shape() {
+        let tree = Node::binop(BinOpKind::Add, Node::Var, c(-3.0));
+        assert_eq!(tree.to_text(), "n - 3");
+        let pow = Node::binop(BinOpKind::Pow, c(2.0), Node::Var);
+        assert_eq!(pow.to_text(), "2 ^ n");
+        let neg_pow = Node::Neg(Box::new(pow));
+        assert_eq!(neg_pow.to_text(), "-2 ^ n");
+    }
+
+    #[test]
+    fn json_round_trip() {
+        let tree = Node::If(
+            Box::new(Node::binop(BinOpKind::Gt, Node::Var, c(0.0))),
+            Box::new(Node::UnOp(UnaryFn::Sqrt, Box::new(Node::Var))),
+            Box::new(c(-0.5)),
+        );
+        let json = tree.to_json();
+        let parsed = Node::from_json(&json);
+        assert!(parsed.is_ok());
+        assert_eq!(parsed.ok(), Some(tree));
+    }
+
+    #[test]
+    fn json_rejects_bad_input() {
+        assert!(Node::from_json(&serde_json::json!({"x": 1})).is_err());
+        assert!(
+            Node::from_json(&serde_json::json!({"t": "f", "n": "nope", "x": {"t": "n"}})).is_err()
+        );
+        assert!(
+            Node::from_json(&serde_json::json!({"t": "?", "l": {"t": "n"}, "r": {"t": "n"}}))
+                .is_err()
+        );
+    }
+
+    #[test]
+    fn num_text_formats_like_python() {
+        assert_eq!(num_text(3.0), "3");
+        assert_eq!(num_text(-2.5), "-2.5");
+        assert_eq!(num_text(PI), "π");
+        assert_eq!(num_text(2.0 / 3.0), "0.666667");
+    }
+}

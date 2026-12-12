@@ -11,19 +11,20 @@ authors = ["OlyoshaOlyosha"]
 repository = "https://github.com/OlyoshaOlyosha/seq2formula"
 
 [workspace.dependencies]
-# Bridge: Rust core exposed to the existing Python server during the migration.
-pyo3 = { version = "0.30", features = ["extension-module", "abi3-py310"] }
-# Exact Python int semantics (arbitrary precision) for the evaluator.
-num-bigint = "0.4"
-num-traits = "0.2"
-# Web server (final stage: FastAPI -> axum).
-axum = "0.8"
-tokio = { version = "1", features = ["full"] }
-tower-http = { version = "0.6", features = ["fs", "trace"] }
 serde = { version = "1", features = ["derive"] }
-serde_json = "1"
-# Data parallelism for the GP population.
-rayon = "1"
+# float_roundtrip: exact float parsing. Without it serde_json drops the
+# last bit of some numbers, which breaks Python/Rust parity checks.
+serde_json = { version = "1", features = ["float_roundtrip"] }
+
+# Added by the stage that first needs them, so `cargo` never warns about
+# unused workspace deps. Bridge to the Python server (stage 2+):
+# pyo3 = { version = "0.30", features = ["extension-module", "abi3-py310"] }
+# Exact Python int semantics for the evaluator:
+# num-bigint = "0.4"
+# num-traits = "0.2"
+# GP population parallelism (stage 4):
+# rayon = "1"
+# Web server (stage 7): axum, tokio, tower-http
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

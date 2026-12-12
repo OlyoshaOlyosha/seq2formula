@@ -13,6 +13,16 @@ reference until the Rust tests prove parity for a piece. Branch
 - The JSON protocol between the server and the dashboard does not change
   until the server itself moves.
 
+## Known parity limits
+
+- `sin`, `cos`, `tan`: Rust and Python use different libm argument
+  reduction at large arguments (Windows: `tan(700)` is 90.49 vs 30.12), so
+  these cannot match bit-for-bit. The parity fixture skips them; their
+  Rust behavior is tested only for sanity (finite in, finite out).
+- Everything else (arithmetic, `mod`, `^`, comparisons, the other unary
+  functions, size and fitness) must match exactly - see
+  `crates/engine/tests/py_parity.rs`.
+
 ## Stages
 
 1. **Scaffold** (done): Cargo workspace, toolchain, fmt, lints, gitignore.
@@ -34,6 +44,15 @@ reference until the Rust tests prove parity for a piece. Branch
 
 - `cargo test` for every crate; `cargo clippy -- -D warnings`,
   `cargo fmt --check`.
-- Cross-check against Python with pytest fixtures shared by both sides
-  (the recordings on `rust-port/score-candidate` are a good start).
+- Cross-check against Python: `PYTHONPATH=. python scripts/parity_dump.py >
+  crates/engine/tests/fixtures/parity.json`, then `cargo test` runs
+  `crates/engine/tests/py_parity.rs` on the 300 random trees (regenerate
+  the fixture after changing the AST or evaluator on either side).
 - `scripts/bench.py` for before/after numbers.
+
+## Progress
+
+- Stage 1 (scaffold) - done: workspace, toolchain, fmt, lints, CI.
+- Stage 2 (evaluator core) - done: `nodes`, `evaluator`, `fitness` ported
+  to `crates/engine`, checked against Python on 300 random trees.
+  `grammar`/`gp` are next (stage 3/4).
