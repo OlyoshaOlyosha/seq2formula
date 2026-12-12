@@ -151,7 +151,6 @@ Done:
 - The dashboard, curve page and `/neuro` page work against the Rust
   server in a browser (desktop viewport, screenshots).
 - `run.bat` / `run.sh` can start either server.
-
 ### 8. Cut-over to 2.0.0
 
 Remove the Python implementation in the same release it is declared
@@ -242,7 +241,15 @@ Done:
   The dashboard (sequence run solved live), the curve tab (a circle
   search streaming formulas) and `/neuro` (connected, puzzle list) were
   checked in the browser against the Rust server; `run.bat`/`run.sh`
-  now start the Rust binary when it is built, the Python app otherwise
-  (`run.bat py` / `run.sh py` force Python). The curve-entry storage
+  started the Rust binary when built, the Python app otherwise
+  (`run.bat py` / `run.sh py` forced Python). The curve-entry storage
   round-trip is covered indirectly by the drawing round-trip only.
-- Stage 8 (cut-over) - next.
+- Stage 8 (cut-over) - done in the working tree: Python removed,
+  `sequences.json` in the root, README/CONTRIBUTING/templates/CHANGELOG
+  on Rust and 2.0.0, CI Rust-only, launchers Rust-only. Verified after
+  the cut-over: `cargo fmt --check`, `clippy -D warnings` and
+  `cargo test --workspace` green (the fixtures keep the Python parity
+  contract); a fresh clone of the branch builds with
+  `cargo build --release -p server` and serves 66 puzzles and the
+  dashboard. Remaining: the 2.0.0 release itself (tag + GitHub release,
+  after the branch is merged/pushed).
