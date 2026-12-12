@@ -64,7 +64,7 @@ Done: workspace builds, `cargo test` has a scaffold test, CI runs on `dev`.
 Done: nodes/evaluator/fitness ported, Python parity on 300 random trees
 (`crates/engine/tests/py_parity.rs`), clippy/fmt green.
 
-### 3. Grammar + node helpers
+### 3. Grammar + node helpers (done)
 
 `engine/grammar.py` -> `crates/engine/src/grammar.rs`, plus the missing
 `simplify` and `special_value` from `nodes.py`.
@@ -182,4 +182,14 @@ Done:
 - Stage 1 (scaffold) - done: workspace, toolchain, fmt, lints, CI.
 - Stage 2 (evaluator core) - done: `nodes`, `evaluator`, `fitness` ported
   to `crates/engine`, checked against Python on 300 random trees.
-- Stage 3 (grammar) - next.
+- Stage 3 (grammar) - done: `grammar` (all draws, splicers, repairs,
+  population, mutations, crossover, root jump), `simplify` and
+  `special_value` in `crates/engine`. `PyRng` clones Python's
+  `random.Random` so `crates/engine/tests/grammar_parity.rs` redraws the
+  exact fixture trees (`scripts/grammar_dump.py`), compares simplify and
+  every mutator node for node, checks 100k trees keep the invariants, and
+  measures generation: Rust ~914k trees/s vs Python ~55k (16.7x).
+  Found while porting: `point_mutation` can leave a fork with a
+  non-comparison cond in Python too - `ensure_grammar` repairs it if a
+  caller asks, the GP loop does not.
+- Stage 4 (GP search) - next.

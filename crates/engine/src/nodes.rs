@@ -432,6 +432,289 @@ fn neg_const(node: &Node) -> Option<f64> {
     }
 }
 
+/// Flatten a multiplication chain into its factors.
+fn extract_factors(node: &Node) -> Vec<Node> {
+    match node {
+        Node::BinOp(BinOpKind::Mul, left, right) => {
+            let mut out = extract_factors(left);
+            out.extend(extract_factors(right));
+            out
+        }
+        other => vec![other.clone()],
+    }
+}
+
+/// Flatten a +/- chain into (coefficient, term) pairs, folding `Neg`.
+fn extract_terms(node: &Node, sign: f64) -> Vec<(f64, Node)> {
+    match node {
+        Node::BinOp(BinOpKind::Add, left, right) => {
+            let mut out = extract_terms(left, sign);
+            out.extend(extract_terms(right, sign));
+            out
+        }
+        Node::BinOp(BinOpKind::Sub, left, right) => {
+            let mut out = extract_terms(left, sign);
+            out.extend(extract_terms(right, -sign));
+            out
+        }
+        Node::Neg(child) => extract_terms(child, -sign),
+        Node::BinOp(BinOpKind::Mul, left, right) => match (&**left, &**right) {
+            (Node::Const(v), _) => vec![(sign * v, (**right).clone())],
+            (_, Node::Const(v)) => vec![(sign * v, (**left).clone())],
+            _ => vec![(sign, node.clone())],
+        },
+        other => vec![(sign, other.clone())],
+    }
+}
+
+/// Terms of a combined sum, sorted: positive first, then non-constants
+/// before constants - so "7 - n" is not rewritten as "-n + 7".
+fn sort_terms(terms: &mut [(Node, f64)]) {
+    // stable sort, like Python's sorted() with the same key
+    terms.sort_by_key(|(term, coeff)| (*coeff < 0.0, matches!(term, Node::Const(_))));
+}
+
+/// Algebraic simplification: x + x -> 2 * x, x * 1 -> x, constant folding.
+/// Makes formulas shorter, prettier, and faster to evaluate. Mirrors
+/// Python's `simplify` including its quirks (the term-combining dict keeps
+/// the FIRST occurrence order of a key, rounded coefficients, etc.).
+#[must_use]
+#[allow(clippy::float_cmp)] // exact float comparisons mirror the Python source
+pub fn simplify(node: &Node, ops: &[BinOpKind]) -> Node {
+    let has = |op: BinOpKind| ops.contains(&op);
+    match node {
+        Node::If(cond, then, otherwise) => {
+            let cond = simplify(cond, ops);
+            let then = simplify(then, ops);
+            let otherwise = simplify(otherwise, ops);
+            if let Node::Const(v) = cond {
+                return if v == 0.0 { otherwise } else { then };
+            }
+            if then == otherwise {
+                return then;
+            }
+            Node::If(Box::new(cond), Box::new(then), Box::new(otherwise))
+        }
+        Node::BinOp(op, left, right) => {
+            let left = simplify(left, ops);
+            let right = simplify(right, ops);
+            let op = *op;
+
+            // 1. Flatten and combine +/- terms
+            if matches!(op, BinOpKind::Add | BinOpKind::Sub) {
+                let terms = extract_terms(&Node::binop(op, left, right), 1.0);
+                // insertion-ordered map: Vec of (key, coeff), Python dict order
+                let mut combined: Vec<(Node, f64)> = Vec::new();
+                for (coeff, term) in terms {
+                    // Python: combined[term] = round(combined.get(term, 0.0) + coeff, 6)
+                    let rounded = match combined.iter().find(|(k, _)| *k == term) {
+                        Some((_, c)) => round6(*c + coeff),
+                        None => round6(coeff),
+                    };
+                    match combined.iter_mut().find(|(k, _)| *k == term) {
+                        Some((_, c)) => *c = rounded,
+                        None => combined.push((term, rounded)),
+                    }
+                }
+                combined.retain(|(_, c)| c.abs() > 1e-9);
+                if combined.is_empty() {
+                    return Node::Const(0.0);
+                }
+                sort_terms(&mut combined);
+                let mut result: Option<Node> = None;
+                for (term, coeff) in combined {
+                    let mut sign = 1.0;
+                    let mut coeff = coeff;
+                    if coeff < 0.0 {
+                        sign = -1.0;
+                        coeff = coeff.abs();
+                    }
+                    let term_node = if let Node::Const(v) = term {
+                        let val = sign * coeff * v;
+                        if val < 0.0 {
+                            sign = -1.0;
+                            Node::Const(-val)
+                        } else {
+                            sign = 1.0;
+                            Node::Const(val)
+                        }
+                    } else if (coeff - 1.0).abs() < 1e-9 {
+                        term
+                    } else {
+                        Node::binop(BinOpKind::Mul, Node::Const(coeff), term)
+                    };
+                    result = Some(match result {
+                        None => {
+                            if sign == 1.0 || matches!(term_node, Node::Const(_)) {
+                                term_node
+                            } else {
+                                Node::Neg(Box::new(term_node))
+                            }
+                        }
+                        Some(acc) => {
+                            if sign == -1.0 {
+                                if has(BinOpKind::Sub) {
+                                    Node::binop(BinOpKind::Sub, acc, term_node)
+                                } else {
+                                    Node::binop(BinOpKind::Add, acc, Node::Neg(Box::new(term_node)))
+                                }
+                            } else {
+                                Node::binop(BinOpKind::Add, acc, term_node)
+                            }
+                        }
+                    });
+                }
+                return result.unwrap_or(Node::Const(0.0));
+            }
+
+            // 2. Constant folding
+            if let (Node::Const(l), Node::Const(r)) = (&left, &right) {
+                let folded = match op {
+                    BinOpKind::Mul => Some(l * r),
+                    BinOpKind::Div if *r != 0.0 => Some(l / r),
+                    // Python's % (sign of the divisor), not Rust's remainder
+                    BinOpKind::Mod if *r != 0.0 => {
+                        let rem = l % r;
+                        Some(if rem != 0.0 && (rem < 0.0) != r.is_sign_negative() {
+                            rem + r
+                        } else {
+                            rem
+                        })
+                    }
+                    BinOpKind::Lt => Some(if l < r { 1.0 } else { 0.0 }),
+                    BinOpKind::Gt => Some(if l > r { 1.0 } else { 0.0 }),
+                    BinOpKind::Pow => {
+                        let val = l.powf(*r);
+                        if val.is_finite() { Some(val) } else { None }
+                    }
+                    _ => None,
+                };
+                if let Some(v) = folded {
+                    return Node::Const(v);
+                }
+            }
+
+            // 3. Pull division out of multiplication: (a / b) * c -> (a * c) / b
+            if let Node::BinOp(BinOpKind::Div, a, b) = &left {
+                return simplify(
+                    &Node::binop(
+                        BinOpKind::Div,
+                        Node::binop(BinOpKind::Mul, (**a).clone(), right),
+                        (**b).clone(),
+                    ),
+                    ops,
+                );
+            }
+            if let Node::BinOp(BinOpKind::Div, a, b) = &right {
+                return simplify(
+                    &Node::binop(
+                        BinOpKind::Div,
+                        Node::binop(BinOpKind::Mul, left, (**a).clone()),
+                        (**b).clone(),
+                    ),
+                    ops,
+                );
+            }
+
+            // 4. Flatten and combine multiplications (n * 0.5 * n -> 0.5 * n^2)
+            if op == BinOpKind::Mul {
+                let factors = extract_factors(&Node::binop(BinOpKind::Mul, left, right));
+                let mut const_val = 1.0;
+                let mut term_counts: Vec<(Node, usize)> = Vec::new();
+                for f in factors {
+                    if let Node::Const(v) = f {
+                        const_val *= v;
+                    } else {
+                        match term_counts.iter_mut().find(|(k, _)| *k == f) {
+                            Some((_, c)) => *c += 1,
+                            None => term_counts.push((f, 1)),
+                        }
+                    }
+                }
+                if const_val.abs() < 1e-9 {
+                    return Node::Const(0.0);
+                }
+                let mut res_factors: Vec<Node> = Vec::new();
+                if (const_val - 1.0).abs() > 1e-9 || term_counts.is_empty() {
+                    res_factors.push(Node::Const(const_val));
+                }
+                for (term, count) in term_counts {
+                    if count == 1 {
+                        res_factors.push(term);
+                    } else if has(BinOpKind::Pow) {
+                        res_factors.push(Node::binop(
+                            BinOpKind::Pow,
+                            term,
+                            Node::Const(count as f64),
+                        ));
+                    } else {
+                        for _ in 0..count {
+                            res_factors.push(term.clone());
+                        }
+                    }
+                }
+                let mut iter = res_factors.into_iter();
+                let mut res = iter.next().unwrap_or(Node::Const(1.0));
+                for f in iter {
+                    res = Node::binop(BinOpKind::Mul, res, f);
+                }
+                return res;
+            }
+            if op == BinOpKind::Div {
+                if let Node::Const(v) = &right {
+                    if *v == 1.0 {
+                        return left;
+                    }
+                }
+            }
+            if op == BinOpKind::Pow {
+                if let Node::Const(v) = &right {
+                    if *v == 1.0 {
+                        return left;
+                    }
+                    if *v == 0.0 {
+                        return Node::Const(1.0);
+                    }
+                }
+            }
+            Node::binop(op, left, right)
+        }
+        Node::UnOp(name, child) => {
+            let child = simplify(child, ops);
+            if *name == UnaryFn::Abs {
+                if let Node::Const(v) = child {
+                    return Node::Const(v.abs());
+                }
+            }
+            Node::UnOp(*name, Box::new(child))
+        }
+        Node::Neg(child) => {
+            let child = simplify(child, ops);
+            match child {
+                Node::Const(v) => Node::Const(-v),
+                Node::Neg(inner) => *inner,
+                // Fold -1 * x into Neg(x) for cleaner rendering
+                Node::BinOp(BinOpKind::Mul, left, right) => match (*left, *right) {
+                    (Node::Const(v), r) => Node::binop(BinOpKind::Mul, Node::Const(-v), r),
+                    (l, Node::Const(v)) => Node::binop(BinOpKind::Mul, Node::Const(-v), l),
+                    (l, r) => Node::Neg(Box::new(Node::binop(BinOpKind::Mul, l, r))),
+                },
+                other => Node::Neg(Box::new(other)),
+            }
+        }
+        other => other.clone(),
+    }
+}
+
+/// Python's `round(x, 6)` used by simplify (round-half-to-even).
+#[allow(clippy::float_cmp)]
+fn round6(value: f64) -> f64 {
+    // Python rounds the exact binary value to 6 decimals, half-to-even;
+    // `{:.6}` formatting does the same, and parsing it back is exact for
+    // these short decimals.
+    format!("{value:.6}").parse().unwrap_or(value)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

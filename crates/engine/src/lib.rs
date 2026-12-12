@@ -5,6 +5,7 @@
 
 pub mod evaluator;
 pub mod fitness;
+pub mod grammar;
 pub mod nodes;
 
 pub use evaluator::{evaluate, evaluate_all};
