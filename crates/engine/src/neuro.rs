@@ -366,7 +366,8 @@ type CachedDistribution = (Vec<f64>, Vec<f64>);
 /// The neuro engine; same external protocol as the GP engine.
 pub struct NeuroEngine<R: Rng = StdRng> {
     seq: Vec<f64>,
-    cfg: NeuroConfig,
+    /// Run configuration (mirrors the other engines' public field).
+    pub cfg: NeuroConfig,
     rng: R,
     /// Second, independent stream for the policy init and the weight shocks.
     nprng: StdRng,

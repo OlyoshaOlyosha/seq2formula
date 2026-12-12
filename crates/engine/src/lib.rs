@@ -18,6 +18,7 @@ pub use curve::{
 pub use evaluator::{evaluate, evaluate_all};
 pub use fitness::{Score, score_candidate};
 pub use gp::{Best, GPConfig, GPEngine, GenerationResult};
+pub use grammar::{PyRng, Rng, StdRng, special_value};
 pub use neuro::{NeuroConfig, NeuroEngine};
 pub use nodes::{BinOpKind, Node, UnaryFn};
 

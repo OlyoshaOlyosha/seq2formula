@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/engine"]
+members = ["crates/engine", "crates/server"]
 
 [workspace.package]
 version = "0.1.0"
@@ -23,7 +23,11 @@ serde_json = { version = "1", features = ["float_roundtrip"] }
 # num-bigint = "0.4"
 # num-traits = "0.2"
 rayon = "1"
-# Web server (stage 7): axum, tokio, tower-http
+# Web server (stage 7):
+axum = "0.8"
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "net", "fs", "time", "sync"] }
+tower-http = { version = "0.6", features = ["fs", "set-header", "trace"] }
+tracing = "0.1"
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

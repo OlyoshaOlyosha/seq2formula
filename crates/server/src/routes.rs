@@ -1,0 +1,605 @@
+//! REST handlers: the JSON endpoints of the dashboard.
+//!
+//! Every success body has the same keys and value types as the Python
+//! server; errors use `FastAPI`'s `{"detail": "..."}` shape.
+
+use axum::Json;
+use axum::extract::{Path, State};
+use axum::http::StatusCode;
+use axum::response::{IntoResponse, Response};
+use serde_json::{Value, json};
+
+use crate::manager::{
+    Action, ApiError, AutopilotItem, Mode, RunRequest, SharedManager, control, hall_of_fame,
+    next_autopilot_run, start, validate_strokes,
+};
+use crate::storage::limits;
+
+/// The shared error response: `FastAPI`'s `HTTPException` body.
+impl IntoResponse for ApiError {
+    fn into_response(self) -> Response {
+        let status = StatusCode::from_u16(self.status).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR);
+        (status, Json(json!({"detail": self.message}))).into_response()
+    }
+}
+
+/// Body of `POST /api/run`.
+#[derive(Debug, Default, serde::Deserialize)]
+pub struct RunBody {
+    /// `sequence` | `curve` | `neuro`.
+    pub mode: Option<String>,
+    /// Sequence terms.
+    pub terms: Option<Vec<f64>>,
+    /// Single-stroke point cloud.
+    pub points: Option<Vec<Vec<f64>>>,
+    /// Multi-stroke drawing.
+    pub strokes: Option<Vec<Vec<Vec<f64>>>>,
+    /// Shape preset name.
+    pub preset: Option<String>,
+    /// Library puzzle.
+    pub puzzle_id: Option<String>,
+    /// Population override.
+    pub population: Option<usize>,
+    /// Parsimony override.
+    pub parsimony: Option<f64>,
+    /// Generation budget override.
+    pub max_generations: Option<u64>,
+    /// Generations per second.
+    pub speed: Option<f64>,
+    /// Feature tokens.
+    pub ops: Option<Vec<String>>,
+    /// Reference formula.
+    pub reference: Option<String>,
+    /// Fixed seed.
+    pub seed: Option<u64>,
+}
+
+/// Body of `POST /api/control`.
+#[derive(Debug, serde::Deserialize)]
+pub struct ControlBody {
+    /// `pause` | `resume` | `step` | `stop` | `continue`.
+    pub action: String,
+}
+
+/// Body of `POST /api/speed`.
+#[derive(Debug, serde::Deserialize)]
+pub struct SpeedBody {
+    /// Generations per second.
+    pub gps: f64,
+}
+
+/// Body of `POST /api/autopilot`.
+#[derive(Debug, Default, serde::Deserialize)]
+pub struct AutopilotBody {
+    /// Queued runs.
+    pub items: Vec<AutopilotBodyItem>,
+    /// Generations per item.
+    pub gens: Option<u64>,
+    /// Feature tokens.
+    pub ops: Option<Vec<String>>,
+}
+
+/// One autopilot item on the wire.
+#[derive(Debug, Default, serde::Deserialize)]
+pub struct AutopilotBodyItem {
+    /// Library puzzle.
+    pub puzzle_id: Option<String>,
+    /// Explicit terms.
+    pub terms: Option<Vec<f64>>,
+    /// Reference formula.
+    pub reference: Option<String>,
+}
+
+/// Body of `POST /api/drawings`.
+#[derive(Debug, serde::Deserialize)]
+pub struct DrawingBody {
+    /// Drawing name (the replace key).
+    pub name: String,
+    /// Unit-square strokes.
+    pub strokes: Vec<Vec<Vec<f64>>>,
+}
+
+fn pairs(points: &[Vec<f64>], what: &str) -> Result<Vec<(f64, f64)>, ApiError> {
+    points
+        .iter()
+        .map(|p| match p.as_slice() {
+            [x, y] => Ok((*x, *y)),
+            _ => Err(ApiError::unprocessable(format!("each {what} must be [x, y]"))),
+        })
+        .collect()
+}
+
+/// `POST /api/run` - build an engine and start the paced loop.
+pub async fn post_run(
+    State(manager): State<SharedManager>,
+    body: Option<Json<RunBody>>,
+) -> Result<Json<Value>, ApiError> {
+    let b = body.map(|Json(b)| b).unwrap_or_default();
+    let mode = match b.mode.as_deref().unwrap_or("sequence") {
+        "sequence" => Mode::Sequence,
+        "curve" => Mode::Curve,
+        "neuro" => Mode::Neuro,
+        other => {
+            return Err(ApiError::unprocessable(format!(
+                "mode must be sequence|curve|neuro, got {other}"
+            )));
+        }
+    };
+    let speed = b.speed.unwrap_or(limits::DEFAULT_GPS);
+    if !(0.5..=240.0).contains(&speed) {
+        return Err(ApiError::unprocessable("speed must be within 0.5..240"));
+    }
+    // Same bounds as the Python request model (pydantic Field checks).
+    if b.population.is_some_and(|p| !(20..=2000).contains(&p)) {
+        return Err(ApiError::unprocessable("population must be within 20..2000"));
+    }
+    if b.max_generations.is_some_and(|g| !(10..=100_000).contains(&g)) {
+        return Err(ApiError::unprocessable("max_generations must be within 10..100000"));
+    }
+    if b.parsimony.is_some_and(|p| !(0.0..=0.1).contains(&p)) {
+        return Err(ApiError::unprocessable("parsimony must be within 0.0..0.1"));
+    }
+    if b.seed.is_some_and(|s| s > (1 << 31) - 1) {
+        return Err(ApiError::unprocessable("seed must be within 0..2**31-1"));
+    }
+    let request = RunRequest {
+        mode,
+        terms: b.terms,
+        points: b.points.as_deref().map(|p| pairs(p, "point")).transpose()?,
+        strokes: b
+            .strokes
+            .as_deref()
+            .map(|s| s.iter().map(|stroke| pairs(stroke, "point")).collect::<Result<Vec<_>, _>>())
+            .transpose()?,
+        preset: b.preset,
+        puzzle_id: b.puzzle_id,
+        population: b.population,
+        parsimony: b.parsimony,
+        max_generations: b.max_generations,
+        speed,
+        ops: b.ops,
+        reference: b.reference,
+        seed: b.seed,
+    };
+    let snapshot = start(&manager, &request)?;
+    manager.broadcast(&snapshot);
+    Ok(Json(snapshot))
+}
+
+/// `GET /api/status` - current run snapshot.
+pub async fn get_status(State(manager): State<SharedManager>) -> Json<Value> {
+    Json(manager.snapshot())
+}
+
+/// `POST /api/control` - pause / resume / step / stop / continue.
+pub async fn post_control(
+    State(manager): State<SharedManager>,
+    Json(body): Json<ControlBody>,
+) -> Result<Json<Value>, ApiError> {
+    let Some(action) = Action::parse(&body.action) else {
+        return Err(ApiError::unprocessable("action must be pause|resume|step|stop|continue"));
+    };
+    let snapshot = control(&manager, action)?;
+    manager.broadcast(&snapshot);
+    Ok(Json(snapshot))
+}
+
+/// `POST /api/speed` - change the pace of the running loop.
+pub async fn post_speed(
+    State(manager): State<SharedManager>,
+    Json(body): Json<SpeedBody>,
+) -> Result<Json<Value>, ApiError> {
+    if !(0.5..=240.0).contains(&body.gps) {
+        return Err(ApiError::unprocessable("gps must be within 0.5..240"));
+    }
+    {
+        let mut s = manager.lock();
+        s.delay = 1.0 / body.gps;
+    }
+    let snapshot = manager.snapshot();
+    manager.broadcast(&snapshot);
+    Ok(Json(snapshot))
+}
+
+/// `POST /api/autopilot` - queue library runs.
+pub async fn post_autopilot(
+    State(manager): State<SharedManager>,
+    Json(body): Json<AutopilotBody>,
+) -> Result<Json<Value>, ApiError> {
+    {
+        let mut s = manager.lock();
+        s.is_autopilot = true;
+        s.autopilot_queue = body
+            .items
+            .into_iter()
+            .map(|i| AutopilotItem {
+                puzzle_id: i.puzzle_id,
+                terms: i.terms,
+                reference: i.reference,
+            })
+            .collect();
+        s.autopilot_gens = body.gens.unwrap_or(0);
+        s.autopilot_ops = body.ops;
+    }
+    let snapshot = next_autopilot_run(&manager)?;
+    manager.broadcast(&snapshot);
+    Ok(Json(snapshot))
+}
+
+/// `GET /api/puzzles` - library with reference sizes and difficulty badges.
+pub async fn get_puzzles(State(manager): State<SharedManager>) -> Json<Value> {
+    let history = manager.store.load("history.json", json!([]));
+    let mut puzzles = manager.puzzles();
+    let mut best_gens: Vec<(String, u64)> = Vec::new();
+    for e in history.as_array().cloned().unwrap_or_default() {
+        if e.get("solved") != Some(&json!(true)) {
+            continue;
+        }
+        let Some(key) = e.get("seq_key").and_then(Value::as_str) else { continue };
+        let gens = e.get("generations").and_then(Value::as_u64).unwrap_or(0);
+        if let Some((_, cur)) = best_gens.iter_mut().find(|(k, _)| k == key) {
+            *cur = (*cur).min(gens);
+        } else {
+            best_gens.push((key.to_string(), gens));
+        }
+    }
+    let mut solved_counts: Vec<u64> = best_gens.iter().map(|(_, g)| *g).collect();
+    solved_counts.sort_unstable();
+    let (easy, medium) = if solved_counts.len() >= 3 {
+        (
+            Some(solved_counts[solved_counts.len() / 3]),
+            Some(solved_counts[(solved_counts.len() * 2) / 3]),
+        )
+    } else {
+        (None, None)
+    };
+    for p in &mut puzzles {
+        let reference = p.get("reference").and_then(Value::as_str).unwrap_or("");
+        let ref_size = calc_ref_size(reference);
+        let key = p
+            .get("terms")
+            .and_then(Value::as_array)
+            .map(|a| {
+                crate::storage::seq_key(&a.iter().filter_map(Value::as_f64).collect::<Vec<_>>())
+            })
+            .unwrap_or_default();
+        let difficulty = best_gens.iter().find(|(k, _)| *k == key).map_or("unseen", |(_, gens)| {
+            match (easy, medium) {
+                (Some(e), Some(_m)) if *gens <= e => "easy",
+                (Some(_), Some(m)) if *gens <= m => "medium",
+                (Some(_), Some(_)) => "hard",
+                _ => "medium",
+            }
+        });
+        if let Some(o) = p.as_object_mut() {
+            o.insert("ref_size".into(), json!(ref_size));
+            o.insert("difficulty".into(), json!(difficulty));
+        }
+    }
+    Json(json!({"puzzles": puzzles}))
+}
+
+/// Reference-formula size, a port of the JS weight calculator.
+#[must_use]
+pub fn calc_ref_size(text: &str) -> f64 {
+    if text.is_empty() {
+        return 0.0;
+    }
+    let mut formatted = text.to_lowercase();
+    for (from, to) in [("√", " sqrt "), ("∛", " cbrt "), ("π", " pi "), ("!", " ! ")] {
+        formatted = formatted.replace(from, to);
+    }
+    // (\d)([a-z(]) -> \1 * \2 and (\))([a-z0-9(]) -> \1 * \2
+    let bytes: Vec<char> = formatted.chars().collect();
+    let mut spaced = String::new();
+    for (i, &c) in bytes.iter().enumerate() {
+        spaced.push(c);
+        if let Some(&next) = bytes.get(i + 1) {
+            let a = c;
+            if (a.is_ascii_digit() && (next.is_ascii_lowercase() || next == '('))
+                || (a == ')' && (next.is_ascii_alphanumeric() || next == '('))
+            {
+                spaced.push_str(" * ");
+            }
+        }
+    }
+    let mut size = 0.0;
+    let mut token = String::new();
+    let mut tokens: Vec<String> = Vec::new();
+    let flush = |token: &mut String, tokens: &mut Vec<String>| {
+        if !token.is_empty() {
+            tokens.push(std::mem::take(token));
+        }
+    };
+    let chars: Vec<char> = spaced.chars().collect();
+    let mut i = 0;
+    while i < chars.len() {
+        let c = chars[i];
+        if c.is_ascii_digit() {
+            let mut j = i;
+            while j < chars.len() && chars[j].is_ascii_digit() {
+                j += 1;
+            }
+            if j < chars.len() && chars[j] == '.' {
+                j += 1;
+                while j < chars.len() && chars[j].is_ascii_digit() {
+                    j += 1;
+                }
+            }
+            tokens.push(chars[i..j].iter().collect());
+            i = j;
+            continue;
+        }
+        if c.is_ascii_lowercase() {
+            let mut j = i;
+            while j < chars.len() && chars[j].is_ascii_lowercase() {
+                j += 1;
+            }
+            token.push_str(&chars[i..j].iter().collect::<String>());
+            flush(&mut token, &mut tokens);
+            i = j;
+            continue;
+        }
+        if c.is_whitespace() {
+            flush(&mut token, &mut tokens);
+            i += 1;
+            continue;
+        }
+        flush(&mut token, &mut tokens);
+        tokens.push(c.to_string());
+        i += 1;
+    }
+    flush(&mut token, &mut tokens);
+    for t in tokens {
+        match t.as_str() {
+            "(" | ")" => {}
+            "sqrt" | "cbrt" | "fact" | "abs" | "sin" | "cos" | "tan" | "ln" | "!" | "%" | "mod" => {
+                size += 2.0;
+            }
+            "+" | "-" | "*" | "/" | "^" | "n" | "pi" | "e" => size += 1.0,
+            _ => {
+                if let Ok(num) = t.parse::<f64>() {
+                    size +=
+                        if num < 1.0 { 1.0 } else { num.abs().trunc().to_string().len() as f64 };
+                }
+            }
+        }
+    }
+    size
+}
+
+/// `GET /api/stats` - library-wide summary from history.
+pub async fn get_stats(State(manager): State<SharedManager>) -> Json<Value> {
+    let history = manager.store.load("history.json", json!([]));
+    let puzzles = manager.puzzles();
+    let mut best: Vec<(String, Value)> = Vec::new();
+    for entry in history.as_array().cloned().unwrap_or_default() {
+        if entry.get("solved") != Some(&json!(true)) {
+            continue;
+        }
+        let Some(key) = entry.get("seq_key").and_then(Value::as_str) else { continue };
+        let gens = entry.get("generations").and_then(Value::as_u64).unwrap_or(u64::MAX);
+        if let Some((_, cur)) = best.iter_mut().find(|(k, _)| k == key) {
+            if gens < cur.get("generations").and_then(Value::as_u64).unwrap_or(u64::MAX) {
+                *cur = entry;
+            }
+        } else {
+            best.push((key.to_string(), entry));
+        }
+    }
+    let mut by_tier = Vec::new();
+    for tier in 1..=5 {
+        let tier_puzzles: Vec<&Value> =
+            puzzles.iter().filter(|p| p.get("tier") == Some(&json!(tier))).collect();
+        let mut tier_best: Vec<Value> = Vec::new();
+        for p in &tier_puzzles {
+            let key = p
+                .get("terms")
+                .and_then(Value::as_array)
+                .map(|a| {
+                    crate::storage::seq_key(&a.iter().filter_map(Value::as_f64).collect::<Vec<_>>())
+                })
+                .unwrap_or_default();
+            if let Some((_, e)) = best.iter().find(|(k, _)| *k == key) {
+                tier_best.push(e.clone());
+            }
+        }
+        let gens: Vec<u64> =
+            tier_best.iter().filter_map(|e| e.get("generations").and_then(Value::as_u64)).collect();
+        let avg = if gens.is_empty() {
+            Value::Null
+        } else {
+            json!(crate::manager::round(gens.iter().sum::<u64>() as f64 / gens.len() as f64, 1))
+        };
+        let record = tier_best
+            .iter()
+            .min_by_key(|e| e.get("generations").and_then(Value::as_u64).unwrap_or(u64::MAX))
+            .cloned()
+            .unwrap_or(Value::Null);
+        by_tier.push(json!({
+            "tier": tier,
+            "total": tier_puzzles.len(),
+            "solved": tier_best.len(),
+            "avg_gens": avg,
+            "record": record,
+        }));
+    }
+    let mut records: Vec<Value> = best
+        .iter()
+        .map(|(_, e)| e.clone())
+        .filter(|e| e.get("puzzle").is_some_and(|p| !p.is_null()))
+        .collect();
+    records.sort_by_key(|e| e.get("generations").and_then(Value::as_u64).unwrap_or(u64::MAX));
+    records.truncate(5);
+    let clean: Vec<Value> = records
+        .iter()
+        .map(|e| {
+            let mut o = json!({});
+            for k in ["puzzle", "sequence", "formula", "generations", "time_s", "size"] {
+                o[k] = e.get(k).cloned().unwrap_or(Value::Null);
+            }
+            let key = e.get("seq_key").cloned().unwrap_or(Value::Null);
+            let attempts = history.as_array().map_or(0, |h| {
+                h.iter()
+                    .filter(|x| {
+                        x.get("solved") == Some(&json!(true)) && x.get("seq_key") == Some(&key)
+                    })
+                    .count()
+            });
+            o["attempts"] = json!(attempts);
+            o
+        })
+        .collect();
+    Json(json!({
+        "total": puzzles.len(),
+        "solved": best.len(),
+        "by_tier": by_tier,
+        "records": clean,
+    }))
+}
+
+/// `GET /api/history` - newest 100 history entries.
+pub async fn get_history(State(manager): State<SharedManager>) -> Json<Value> {
+    let history = manager.store.load("history.json", json!([]));
+    let mut items = history.as_array().cloned().unwrap_or_default();
+    items.reverse();
+    items.truncate(100);
+    Json(json!({"history": items}))
+}
+
+/// `GET /api/hall` - shortest formula per sequence.
+pub async fn get_hall(State(manager): State<SharedManager>) -> Json<Value> {
+    Json(json!({"hall": hall_of_fame(&manager)}))
+}
+
+/// `GET /api/curiosities` - near-correct monsters gallery.
+pub async fn get_curiosities(State(manager): State<SharedManager>) -> Json<Value> {
+    Json(json!({"curiosities": manager.store.load("curiosities.json", json!([]))}))
+}
+
+/// `GET /api/curves` - finished curve runs.
+pub async fn get_curves(State(manager): State<SharedManager>) -> Json<Value> {
+    let curves = manager.store.load("curves.json", json!([]));
+    let mut items = curves.as_array().cloned().unwrap_or_default();
+    items.reverse();
+    items.truncate(limits::CURVES_CAP);
+    Json(json!({"curves": items}))
+}
+
+/// `GET /api/curve_curiosities` - near-miss curve gallery.
+pub async fn get_curve_curiosities(State(manager): State<SharedManager>) -> Json<Value> {
+    let curios = manager.store.load("curve_curiosities.json", json!([]));
+    let mut items = curios.as_array().cloned().unwrap_or_default();
+    items.reverse();
+    items.truncate(limits::CURVE_CURIOSITY_CAP);
+    Json(json!({
+        "curiosities": items,
+        "threshold": {"min": limits::CURVE_CURIOSITY_MIN, "max": limits::CURVE_CURIOSITY_MAX},
+    }))
+}
+
+/// `GET /api/drawings` - saved drawings, newest first.
+pub async fn get_drawings(State(manager): State<SharedManager>) -> Json<Value> {
+    let drawings = manager.store.load("curve_drawings.json", json!([]));
+    let mut items = drawings.as_array().cloned().unwrap_or_default();
+    items.reverse();
+    items.truncate(limits::DRAWINGS_CAP);
+    Json(json!({"drawings": items}))
+}
+
+/// `POST /api/drawings` - save (or replace by name) a drawing.
+pub async fn save_drawing(
+    State(manager): State<SharedManager>,
+    Json(body): Json<DrawingBody>,
+) -> Result<Json<Value>, ApiError> {
+    if body.name.is_empty() || body.name.chars().count() > 60 {
+        return Err(ApiError::unprocessable("name must be 1..60 characters"));
+    }
+    let parsed =
+        body.strokes.iter().map(|stroke| pairs(stroke, "point")).collect::<Result<Vec<_>, _>>()?;
+    let strokes = validate_strokes(Some(&parsed))?;
+    let drawings = manager.store.load("curve_drawings.json", json!([]));
+    let mut items: Vec<Value> = drawings
+        .as_array()
+        .cloned()
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|d| d.get("name").and_then(Value::as_str) != Some(body.name.as_str()))
+        .collect();
+    let id = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_millis());
+    items.push(json!({
+        "id": id,
+        "name": body.name,
+        "ts": crate::manager::now_iso(),
+        "strokes": strokes.iter().map(|s| s.iter().map(|&(x, y)| {
+            json!([crate::manager::round(x, 6), crate::manager::round(y, 6)])
+        }).collect::<Vec<_>>()).collect::<Vec<_>>(),
+    }));
+    let keep = items.len().saturating_sub(limits::DRAWINGS_CAP);
+    items.drain(..keep);
+    manager
+        .store
+        .save("curve_drawings.json", &Value::Array(items))
+        .map_err(|e| ApiError { status: 500, message: e.to_string() })?;
+    Ok(Json(json!({"ok": true})))
+}
+
+/// `DELETE /api/drawings/{id}` - remove one drawing.
+pub async fn delete_drawing(
+    State(manager): State<SharedManager>,
+    Path(drawing_id): Path<i64>,
+) -> Result<Json<Value>, ApiError> {
+    let drawings = manager.store.load("curve_drawings.json", json!([]));
+    let items = drawings.as_array().cloned().unwrap_or_default();
+    let rest: Vec<Value> = items
+        .iter()
+        .filter(|d| d.get("id").and_then(Value::as_i64) != Some(drawing_id))
+        .cloned()
+        .collect();
+    if rest.len() == items.len() {
+        return Err(ApiError::not_found("no such drawing"));
+    }
+    manager
+        .store
+        .save("curve_drawings.json", &Value::Array(rest))
+        .map_err(|e| ApiError { status: 500, message: e.to_string() })?;
+    Ok(Json(json!({"ok": true})))
+}
+
+/// `speed_max` is an int in the Python defaults, so keep whole numbers as
+/// JSON integers there (everything else stays a float).
+fn settings_json(settings: &crate::config::Settings) -> Value {
+    let mut v = serde_json::to_value(settings).unwrap_or(json!({}));
+    if let Some(o) = v.as_object_mut() {
+        let sm = settings.speed_max;
+        o.insert("speed_max".into(), if sm.fract() == 0.0 { json!(sm as i64) } else { json!(sm) });
+    }
+    v
+}
+
+/// `GET /api/settings` - stored settings and the defaults.
+pub async fn get_settings(State(manager): State<SharedManager>) -> Json<Value> {
+    Json(json!({
+        "settings": settings_json(&manager.settings()),
+        "defaults": settings_json(&crate::config::Settings::default()),
+    }))
+}
+
+/// `POST /api/settings` - persist the full settings form.
+pub async fn post_settings(
+    State(manager): State<SharedManager>,
+    Json(body): Json<crate::config::Settings>,
+) -> Result<Json<Value>, ApiError> {
+    let value = serde_json::to_value(&body)
+        .map_err(|e| ApiError { status: 500, message: e.to_string() })?;
+    manager
+        .store
+        .save("settings.json", &value)
+        .map_err(|e| ApiError { status: 500, message: e.to_string() })?;
+    Ok(Json(json!({
+        "settings": settings_json(&manager.settings()),
+        "defaults": settings_json(&crate::config::Settings::default()),
+    })))
+}

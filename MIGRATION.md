@@ -231,4 +231,14 @@ Done:
   2/9 vs 4/9) - inside the 2/9..9/9 spread Python itself shows there,
   but not proven equal. Speed is at parity: numpy is strong on these
   small matrix ops, as this plan predicted.
-- Stage 7 (server) - next.
+- Stage 7 (server) - in progress: `crates/server` (axum + tokio +
+  tower-http) serves every REST endpoint of `app.py`, the `/ws` event
+  stream, `/`, `/neuro` and `/static/*`, with the same `data/*.json`
+  storage (caps included) and the paced generation loop (rayon work on
+  the blocking pool). `scripts/server_parity.py` starts both servers and
+  diffs them: 0 differences on all REST endpoints (keys and JSON types),
+  on the served pages, on the WebSocket event shapes of a fixed-seed run,
+  on the `POST /api/run` snapshot, and on a storage round-trip (Rust
+  saves a drawing, Python reads and deletes it, Rust sees it gone).
+  Remaining: browser screenshots of dashboard/curve/neuro against the
+  Rust server, and `run.bat`/`run.sh` able to start either server.
