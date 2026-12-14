@@ -1,13 +1,25 @@
-//! Parity with the Python neuro engine on the fixture from
-//! `scripts/neuro_dump.py`: the same weights must give the same masks,
+//! Regression snapshot of the neuro engine, recorded in
+//! `tests/fixtures/neuro.json`: the same weights must give the same masks,
 //! context states and policy probabilities, and the same seed must replay
 //! the same 30 generations (payload, root probabilities, final weights).
+//!
+//! The snapshot was first generated from the Python engine; since the
+//! Python implementation is gone it is re-recorded from this engine with
+//! `regen_neuro_fixture` (run it after an intentional behavior change).
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unreadable_literal)]
 
 use engine::grammar::PyRng;
-use engine::neuro::{MASK_CMP, MASK_NORMAL, MASK_POW, NeuroConfig, NeuroEngine, NpRng};
-use serde_json::Value;
+use engine::neuro::{MASK_CMP, MASK_NORMAL, MASK_POW, NeuroConfig, NeuroEngine, NpRng, SLOT_COUNT};
+use serde_json::{Value, json};
+
+const TERMS: [[f64; 10]; 5] = [
+    [1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0, 10.0],
+    [1.0, 3.0, 5.0, 7.0, 9.0, 11.0, 13.0, 15.0, 17.0, 19.0],
+    [2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0, 10.0, 11.0],
+    [3.0, 6.0, 9.0, 12.0, 15.0, 18.0, 21.0, 24.0, 27.0, 30.0],
+    [1.0, 0.5, 0.25, 0.125, 0.0625, 0.03125, 0.015625, 0.0078125, 0.00390625, 0.001953125],
+];
 
 fn fixture() -> Value {
     let text =
@@ -51,18 +63,12 @@ fn weight_dist(eng: &NeuroEngine<PyRng>) -> f64 {
 }
 
 #[test]
-fn masks_states_and_forward_match_python() {
+fn masks_states_and_forward_match_the_fixture() {
     let fx = fixture();
-    let terms: Vec<Vec<f64>> = vec![
-        vec![1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0, 10.0],
-        vec![1.0, 3.0, 5.0, 7.0, 9.0, 11.0, 13.0, 15.0, 17.0, 19.0],
-        vec![2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0, 10.0, 11.0],
-        vec![3.0, 6.0, 9.0, 12.0, 15.0, 18.0, 21.0, 24.0, 27.0, 30.0],
-        vec![1.0, 0.5, 0.25, 0.125, 0.0625, 0.03125, 0.015625, 0.0078125, 0.00390625, 0.001953125],
-    ];
-    for (run, seq) in fx["runs"].as_array().unwrap().iter().zip(terms.iter()) {
+    for (run, seq) in fx["runs"].as_array().unwrap().iter().zip(TERMS.iter()) {
+        let seq: Vec<f64> = seq.to_vec();
         let block = &run["engine"];
-        let mut eng = engine_for(seq, block);
+        let mut eng = engine_for(&seq, block);
         let vocab: Vec<String> = block["vocab"]
             .as_array()
             .unwrap()
@@ -125,18 +131,12 @@ fn masks_states_and_forward_match_python() {
 }
 
 #[test]
-fn training_replays_python_generations() {
+fn training_replays_the_recorded_generations() {
     let fx = fixture();
-    let terms: Vec<Vec<f64>> = vec![
-        vec![1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0, 10.0],
-        vec![1.0, 3.0, 5.0, 7.0, 9.0, 11.0, 13.0, 15.0, 17.0, 19.0],
-        vec![2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0, 10.0, 11.0],
-        vec![3.0, 6.0, 9.0, 12.0, 15.0, 18.0, 21.0, 24.0, 27.0, 30.0],
-        vec![1.0, 0.5, 0.25, 0.125, 0.0625, 0.03125, 0.015625, 0.0078125, 0.00390625, 0.001953125],
-    ];
-    for (run, seq) in fx["runs"].as_array().unwrap().iter().zip(terms.iter()) {
+    for (run, seq) in fx["runs"].as_array().unwrap().iter().zip(TERMS.iter()) {
+        let seq: Vec<f64> = seq.to_vec();
         let block = &run["engine"];
-        let mut eng = engine_for(seq, block);
+        let mut eng = engine_for(&seq, block);
         for (i, want) in run["gens"].as_array().unwrap().iter().enumerate() {
             let res = eng.step();
             assert_eq!(res.generation, want["gen"].as_u64().unwrap(), "run {i} gen {i}");
@@ -188,4 +188,88 @@ fn training_replays_python_generations() {
         assert!(worst < 1e-6, "final weights diff {worst} (norm {})", weight_dist(&eng));
         assert_eq!(eng.solved, run["solved"].as_bool().unwrap());
     }
+}
+
+/// Re-record the snapshot from the current engine. Run it after an
+/// intentional behavior change, then review the fixture diff:
+/// `cargo test -p engine --test neuro_parity regen_neuro_fixture -- --ignored`.
+#[test]
+#[ignore = "rewrites the fixture; run only after an intentional change"]
+fn regen_neuro_fixture() {
+    let cfg = NeuroConfig { seed: 1, ..NeuroConfig::default() };
+    let config = json!({
+        "population": cfg.population,
+        "max_depth": cfg.max_depth,
+        "lr": cfg.lr,
+        "entropy_beta": cfg.entropy_beta,
+        "baseline_decay": cfg.baseline_decay,
+        "parsimony": cfg.parsimony,
+    });
+    let mut runs = Vec::new();
+    for terms in TERMS {
+        let seq: Vec<f64> = terms.to_vec();
+        let mut eng = NeuroEngine::with_rng(&seq, cfg.clone(), PyRng::new(1), NpRng::new(2));
+        let vocab_len = eng.vocab.len();
+        let feats_len = eng.in_dim - (eng.cfg.max_depth + 1) - SLOT_COUNT - vocab_len;
+        let mut masks = serde_json::Map::new();
+        for budget in 1..=eng.cfg.max_depth {
+            for (name, mode) in [("normal", MASK_NORMAL), ("pow", MASK_POW), ("cmp", MASK_CMP)] {
+                // The default config has no staged tokens, so stage 0 is all.
+                masks.insert(format!("{budget}:{name}:0"), json!(eng.legal_mask(budget, mode, 0)));
+            }
+        }
+        let mut states = serde_json::Map::new();
+        let mut forward = serde_json::Map::new();
+        for budget in 0..=eng.cfg.max_depth {
+            for slot in 0..SLOT_COUNT {
+                for last in 0..vocab_len {
+                    let key = format!("{budget}:{slot}:{last}");
+                    let st = eng.state_vec(budget, slot, last);
+                    states.insert(key.clone(), json!(st));
+                    let (p, _) = eng.policy.forward(&[st]);
+                    forward.insert(key, json!(p[0]));
+                }
+            }
+        }
+        let mut weights = serde_json::Map::new();
+        for (name, _, data) in eng.policy.params() {
+            weights.insert(name.to_string(), json!({"data": data}));
+        }
+        let mut gens = Vec::new();
+        for _ in 0..30 {
+            let res = eng.step();
+            let gen_stats = res.stats.as_object().unwrap();
+            gens.push(json!({
+                "gen": res.generation,
+                "best": {"text": res.best.payload()["text"]},
+                "new_best": res.new_best,
+                "solved_now": res.solved_now,
+                "solved": res.solved,
+                "shock": res.shock,
+                "stats": gen_stats,
+                "root_probs": gen_stats["root_probs"],
+            }));
+        }
+        let mut final_weights = serde_json::Map::new();
+        for (name, _, data) in eng.policy.params() {
+            final_weights.insert(name.to_string(), json!(data));
+        }
+        runs.push(json!({
+            "engine": {
+                "vocab": eng.vocab,
+                "in_dim": eng.in_dim,
+                "puzzle_feats": eng.state_vec(eng.cfg.max_depth, 0, 0)[..feats_len],
+                "weights": weights,
+                "masks": masks,
+                "states": states,
+                "forward": forward,
+            },
+            "gens": gens,
+            "final_weights": final_weights,
+            "solved": eng.solved,
+        }));
+    }
+    let out = json!({"seed": 1, "config": config, "runs": runs});
+    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/neuro.json");
+    std::fs::write(path, serde_json::to_string(&out).unwrap()).unwrap();
 }

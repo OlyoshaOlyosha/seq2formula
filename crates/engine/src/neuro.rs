@@ -427,9 +427,9 @@ impl<R: Rng> NeuroEngine<R> {
         vocab.push(NEG_TOKEN.to_string());
         vocab.push(POW_NK.to_string());
         vocab.push(POW_KN.to_string());
-        if !funcs.is_empty() {
-            // (expr)^n / n^n exist only when functions do: without sqrt & co
-            // these two tokens are dead weight that dilutes the base alphabet.
+        if cfg.allowed_ops.contains(&BinOpKind::Pow) {
+            // (expr)^n / n^n need no functions: n^n is always legal, and
+            // the base of (expr)^n can be any op expression.
             vocab.push(POW_EN.to_string());
             vocab.push(POW_NN.to_string());
         }
@@ -605,10 +605,8 @@ impl<R: Rng> NeuroEngine<R> {
                 if self.cfg.allowed_ops.contains(&BinOpKind::Pow) {
                     mask[self.tok_id[POW_NK]] = 1.0;
                     mask[self.tok_id[POW_KN]] = 1.0;
-                    if !self.funcs.is_empty() {
-                        mask[self.tok_id[POW_EN]] = 1.0;
-                        mask[self.tok_id[POW_NN]] = 1.0;
-                    }
+                    mask[self.tok_id[POW_EN]] = 1.0;
+                    mask[self.tok_id[POW_NN]] = 1.0;
                 }
                 if self.if_enabled {
                     mask[self.tok_id[IF_TOKEN]] = 1.0;

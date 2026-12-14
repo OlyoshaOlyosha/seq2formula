@@ -3,6 +3,11 @@
 All notable changes to this project are documented here. Format based on
 [Keep a Changelog](https://keepachangelog.com); versions follow semver.
 
+## Unreleased
+
+### Changed
+- The neuro engine can now build `n^n` and `(expr)^n` whenever the power operator is enabled, not only when a function such as sqrt is: the funcs-empty T5 puzzles go from 26/81 to 39/81 solved (9 seeds). The neuro snapshot fixture was re-recorded from this engine, since the Python reference it came from no longer exists.
+
 ## v2.1.0 - 2026-12-14
 
 ### Added
