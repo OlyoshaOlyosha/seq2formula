@@ -179,8 +179,8 @@ fn check_invariants(node: &Node, ops: &[BinOpKind], funcs: &[UnaryFn]) {
 
 #[test]
 fn bench_generation() {
-    // Not a gate: prints the throughput so scripts/bench_grammar.py can
-    // compare it with Python. Run with --release --nocapture.
+    // Not a gate: prints the throughput to compare with the recorded
+    // Python baseline. Run with --release --nocapture.
     if cfg!(debug_assertions) {
         return;
     }

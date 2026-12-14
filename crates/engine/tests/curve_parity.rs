@@ -1,7 +1,7 @@
 //! Python parity for curve fitness: the per-genome score and the batched
 //! distance / roughness values match `engine/curve.py` on the preset shapes.
 //!
-//! Fixture: `scripts/curve_dump.py` (regenerate after changing either side).
+//! Fixture: `scripts/curve_dump.py` (generator removed in 2.0.0: the fixture is frozen).
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 

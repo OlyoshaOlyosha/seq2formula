@@ -243,7 +243,11 @@ Done:
   checked in the browser against the Rust server; `run.bat`/`run.sh`
   started the Rust binary when built, the Python app otherwise
   (`run.bat py` / `run.sh py` forced Python). The curve-entry storage
-  round-trip is covered indirectly by the drawing round-trip only.
+  round-trip was covered indirectly by the drawing round-trip only;
+  `crates/server/tests/curve_storage.rs` (2026-12-14) covers it directly:
+  a Python-written `curves.json` fixture is read, extended with a real
+  Rust curve entry (same key set) and written back through the store,
+  with the cap checked.
 - Stage 8 (cut-over) - done in the working tree: Python removed,
   `sequences.json` in the root, README/CONTRIBUTING/templates/CHANGELOG
   on Rust and 2.0.0, CI Rust-only, launchers Rust-only. Verified after
@@ -253,3 +257,11 @@ Done:
   `cargo build --release -p server` and serves 66 puzzles and the
   dashboard. Remaining: the 2.0.0 release itself (tag + GitHub release,
   after the branch is merged/pushed).
+- Bench re-run on 2026-12-14 (after the cut-over, on the merged tree):
+  GP 421 gens/s, curve GP 57 gens/s, curve fitness 62k genomes/s,
+  grammar 545k trees/s, neuro T1 75/81, T2 102/117 (63.9 s). Lower than
+  the numbers recorded during the stages (machine load differs), still
+  well above the recorded Python baselines (GP 132 gens/s, curve GP
+  18.8 gens/s, numpy curve fitness 13.9k genomes/s, grammar 55k trees/s)
+  - but the Python side no longer exists in the tree, so the ratios
+  cannot be re-measured.

@@ -1,7 +1,7 @@
 //! Python parity for the curve GP engine: every generation's payload and
 //! the whole population match `engine/curve.py` on preset shapes.
 //!
-//! Fixture: `scripts/curve_gp_dump.py` (regenerate after changing either side).
+//! Fixture: `scripts/curve_gp_dump.py` (generator removed in 2.0.0: the fixture is frozen).
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
