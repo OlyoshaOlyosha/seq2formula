@@ -30,4 +30,4 @@ Use the issue template and include: the sequence you entered (or the puzzle), wh
 
 ## Conduct
 
-Be respectful and constructive. Harassment or personal attacks are not welcome and will be removed.
+Be respectful and constructive. Harassment or personal attacks are not welcome and will be removed. The full expectations are in [CODE_OF_CONDUCT.md](../CODE_OF_CONDUCT.md).
