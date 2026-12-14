@@ -181,6 +181,8 @@
             <span class="kpi-label">Formula size</span><span class="kpi-value num" id="kpiSize">—</span></div>
           <div class="kpi" data-tip="The share of unique formulas (and their absolute count); 100% — all different, 0% — degenerated into copies">
             <span class="kpi-label">Diversity</span><span class="kpi-value num kpi-teal" id="kpiDiversity">—</span></div>
+          <div class="kpi" id="kpiPortfolioCard" hidden data-tip="Independent populations evolved in parallel; the best one drives the shown result">
+            <span class="kpi-label">Populations</span><span class="kpi-value num kpi-teal" id="kpiPortfolio">—</span></div>
           <div class="kpi" data-tip="How many formulas evolution has checked since the run started">
             <span class="kpi-label">Formulas checked</span><span class="kpi-value num" id="kpiEvaluated">—</span></div>
           <div class="kpi" data-tip="The actual search speed and the current run's duration">
@@ -531,6 +533,11 @@
             <span class="field-label">Population</span>
             <input class="input" type="number" id="setPopulation" min="20" max="2000" step="1">
             <span class="field-hint">20–2000 formulas per generation</span>
+          </label>
+          <label class="field">
+            <span class="field-label">Populations</span>
+            <input class="input" type="number" id="setPortfolio" min="1" max="16" step="1">
+            <span class="field-hint">1–16; independent populations evolved together, the best wins</span>
           </label>
           <label class="field">
             <span class="field-label">Max generations</span>

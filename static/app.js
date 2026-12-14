@@ -492,6 +492,17 @@ function applyGen(msg) {
   $("kpiSize").textContent = String(msg.best.size);
   const uniqueCount = Math.round(s.diversity * msg.population);
   $("kpiDiversity").textContent = `${fmtPercent(s.diversity)} (${uniqueCount})`;
+  const pf = msg.portfolio;
+  const pfCard = $("kpiPortfolioCard");
+  if (pf && pf.size > 1) {
+    pfCard.hidden = false;
+    $("kpiPortfolio").textContent =
+      `${pf.size} · #${pf.winner + 1} ${fmtNum(pf.best_fitness[pf.winner])}`;
+    pfCard.dataset.tip =
+      pf.best_fitness.map((f, i) => `#${i + 1} ${fmtNum(f)}`).join(" · ");
+  } else {
+    pfCard.hidden = true;
+  }
   $("kpiEvaluated").textContent =
     ((msg.gen + 1) * (msg.population || 500)).toLocaleString("ru-RU");
   const now = performance.now();
@@ -2910,6 +2921,7 @@ const RESULT_META = {
 
 const SETTING_FIELDS = [
   ["setPopulation", "population", "number"],
+  ["setPortfolio", "portfolio", "number"],
   ["setMaxGenerations", "max_generations", "number"],
   ["setSpeedMax", "speed_max", "number"],
   ["setParsimony", "parsimony", "number"],

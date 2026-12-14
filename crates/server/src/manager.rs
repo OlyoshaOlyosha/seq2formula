@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 use engine::grammar::{BINARY_OPS, CMP_OPS};
 use engine::neuro::DEFAULT_CONSTS as DEFAULT_NEURO_CONSTS;
 use engine::{
-    BinOpKind, CurveConfig, CurveGP, GPConfig, GPEngine, NeuroConfig, NeuroEngine, Node, Score,
+    BinOpKind, CurveConfig, CurveGP, GPConfig, NeuroConfig, NeuroEngine, Node, Portfolio, Score,
     StdRng, UnaryFn, special_value,
 };
 use serde_json::{Value, json};
@@ -72,8 +72,8 @@ impl Status {
 // irrelevant; boxing would only add noise.
 #[allow(clippy::large_enum_variant)]
 pub enum AnyEngine {
-    /// Sequence engine.
-    Gp(GPEngine<StdRng>),
+    /// Sequence engine (a portfolio of one or more populations).
+    Gp(Portfolio<StdRng>),
     /// Curve engine.
     Curve(CurveGP<StdRng>),
     /// Neuro engine.
@@ -91,6 +91,11 @@ impl AnyEngine {
                 // engine payload so the parity fixtures stay untouched.
                 if let Some(obj) = payload.as_object_mut() {
                     obj.insert("lineage".to_string(), r.lineage.clone());
+                    // Portfolio stats ride outside the engine payload too:
+                    // k=1 emits nothing, so the parity fixtures stay identical.
+                    if let Some(portfolio) = e.portfolio_payload() {
+                        obj.insert("portfolio".to_string(), portfolio);
+                    }
                 }
                 (payload, r.solved_now)
             }
@@ -244,6 +249,9 @@ pub struct RunRequest {
     pub reference: Option<String>,
     /// Fixed seed; `None` = fresh random.
     pub seed: Option<u64>,
+    /// Number of populations in the portfolio (sequence mode); `None` = the
+    /// stored setting.
+    pub portfolio: Option<usize>,
 }
 
 impl Default for RunRequest {
@@ -262,6 +270,7 @@ impl Default for RunRequest {
             ops: None,
             reference: None,
             seed: None,
+            portfolio: None,
         }
     }
 }
@@ -481,6 +490,8 @@ impl RunManager {
             "finish_reason": s.finish_reason,
             "last_gen": s.last_gen,
             "is_autopilot": s.is_autopilot,
+            // Additive: the portfolio stats of the last generation (null for k=1).
+            "portfolio": s.last_gen.as_ref().and_then(|g| g.get("portfolio").cloned()),
         })
     }
 }
@@ -687,6 +698,7 @@ pub fn start(manager: &SharedManager, request: &RunRequest) -> Result<Value, Api
     });
     let population = request.population.unwrap_or(settings.population);
     let max_generations = request.max_generations.unwrap_or(settings.max_generations);
+    let portfolio = request.portfolio.unwrap_or(settings.portfolio).clamp(1, 16);
 
     let mut puzzle = None;
     let mut terms = Vec::new();
@@ -695,6 +707,7 @@ pub fn start(manager: &SharedManager, request: &RunRequest) -> Result<Value, Api
     let parsimony;
     let mut summary = json!({
         "seed": seed, "population": population, "mode": request.mode.as_str(),
+        "portfolio": portfolio,
     });
 
     let engine = match request.mode {
@@ -754,7 +767,7 @@ pub fn start(manager: &SharedManager, request: &RunRequest) -> Result<Value, Api
                 shrink_parsimony: settings.shrink_parsimony,
                 ..GPConfig::default()
             };
-            AnyEngine::Gp(GPEngine::new(terms.clone(), cfg))
+            AnyEngine::Gp(Portfolio::new(&terms, &cfg, portfolio))
         }
         Mode::Neuro => {
             parsimony = request.parsimony.unwrap_or(0.001);

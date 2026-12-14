@@ -54,6 +54,9 @@ pub struct Settings {
     pub p_mutate: f64,
     /// Elites kept each generation.
     pub elitism: usize,
+    /// Populations evolved in lockstep (the portfolio search).
+    #[serde(default = "one_population")]
+    pub portfolio: usize,
     /// Generations the shrink phase lasts (0 = off).
     pub shrink_generations: u64,
     /// Parsimony penalty during the shrink phase.
@@ -68,6 +71,11 @@ pub struct Settings {
     pub notify_volume: f64,
 }
 
+/// Serde default of the portfolio size: one population, the old behavior.
+fn one_population() -> usize {
+    1
+}
+
 impl Default for Settings {
     fn default() -> Self {
         Self {
@@ -80,6 +88,7 @@ impl Default for Settings {
             p_crossover: 1.0,
             p_mutate: 0.25,
             elitism: 2,
+            portfolio: 1,
             shrink_generations: 0,
             shrink_parsimony: 0.02,
             autopilot_gens: 500,

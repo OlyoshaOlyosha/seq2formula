@@ -14,6 +14,7 @@
 //! everything that draws from the RNG stays sequential, so a run is
 //! reproducible from its seed.
 
+use std::ops::Deref;
 use std::sync::Arc;
 use std::time::Instant;
 
@@ -801,6 +802,106 @@ impl<R: Rng> GPEngine<R> {
     }
 }
 
+/// A portfolio of independent populations evolved in lockstep: every
+/// logical generation steps each [`GPEngine`] once and the winning
+/// population drives the streamed result. `K = 1` is exactly a plain
+/// engine, so a portfolio run stays byte-identical to a single run.
+pub struct Portfolio<R: Rng> {
+    /// The populations, each with its own RNG stream.
+    pub engines: Vec<GPEngine<R>>,
+    /// Index of the winning population after the last step.
+    pub winner: usize,
+}
+
+impl Portfolio<StdRng> {
+    /// `k` populations over the same sequence; population `i` gets its own
+    /// seed derived from the run seed, so `k = 1` replays a plain run.
+    #[must_use]
+    pub fn new(seq: &[f64], cfg: &GPConfig, k: usize) -> Self {
+        let base = cfg.seed.unwrap_or(0);
+        let engines = (0..k.max(1))
+            .map(|i| {
+                let mut c = cfg.clone();
+                c.seed = Some(base.wrapping_add((i as u64).wrapping_mul(0x9E37_79B9)));
+                GPEngine::new(seq.to_vec(), c)
+            })
+            .collect();
+        Self { engines, winner: 0 }
+    }
+}
+
+impl<R: Rng> Portfolio<R> {
+    /// A portfolio over already-built engines (tests, or callers that bring
+    /// their own RNGs). Must not be empty.
+    #[must_use]
+    pub fn from_engines(engines: Vec<GPEngine<R>>) -> Self {
+        debug_assert!(!engines.is_empty());
+        Self { engines, winner: 0 }
+    }
+
+    /// Rank of a population: a solved one always outranks an unsolved one,
+    /// then the historical best fitness decides.
+    fn rank(e: &GPEngine<R>) -> (bool, f64) {
+        (e.solved, e.best_ever.as_ref().map_or(f64::NEG_INFINITY, |b| b.score.fitness))
+    }
+
+    /// Step every population once and return the winner's generation result.
+    pub fn step(&mut self) -> GenerationResult {
+        let mut results = Vec::with_capacity(self.engines.len());
+        let mut winner = 0;
+        let mut winner_rank = (false, f64::NEG_INFINITY);
+        for (i, engine) in self.engines.iter_mut().enumerate() {
+            results.push(engine.step());
+            let rank = Self::rank(engine);
+            let better = match (rank.0, winner_rank.0) {
+                (true, false) => true,
+                (false, true) => false,
+                _ => rank.1 > winner_rank.1, // strict: ties keep the earliest
+            };
+            if better {
+                winner_rank = rank;
+                winner = i;
+            }
+        }
+        self.winner = winner;
+        results.swap_remove(winner)
+    }
+
+    /// True when any population is done: the run has its answer or one
+    /// population spent the budget.
+    #[must_use]
+    pub fn done(&self) -> bool {
+        self.engines.iter().any(GPEngine::done)
+    }
+
+    /// Per-population best fitness and the winner, or `None` for `k = 1`
+    /// so a plain run's payload stays byte-identical to the parity fixtures.
+    #[must_use]
+    pub fn portfolio_payload(&self) -> Option<Value> {
+        if self.engines.len() <= 1 {
+            return None;
+        }
+        Some(json!({
+            "size": self.engines.len(),
+            "winner": self.winner,
+            "best_fitness": self.engines.iter()
+                .map(|e| py_round(
+                    e.best_ever.as_ref().map_or(f64::NEG_INFINITY, |b| b.score.fitness),
+                    6,
+                ))
+                .collect::<Vec<_>>(),
+        }))
+    }
+}
+
+impl<R: Rng> Deref for Portfolio<R> {
+    type Target = GPEngine<R>;
+
+    fn deref(&self) -> &Self::Target {
+        &self.engines[self.winner]
+    }
+}
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
@@ -858,5 +959,64 @@ mod tests {
             cur = next;
         }
         assert!(depth <= MAX_LINEAGE_DEPTH + 1);
+    }
+
+    fn strip_elapsed(mut payload: Value) -> Value {
+        payload.as_object_mut().unwrap().remove("elapsed_ms");
+        payload
+    }
+
+    #[test]
+    fn portfolio_of_one_replays_the_plain_engine() {
+        let seq = vec![1.0, 2.0, 4.0, 8.0];
+        let cfg =
+            GPConfig { population: 40, max_generations: 6, seed: Some(7), ..GPConfig::default() };
+        let mut plain = GPEngine::new(seq.clone(), cfg.clone());
+        let mut portfolio = Portfolio::new(&seq, &cfg, 1);
+        assert_eq!(portfolio.engines.len(), 1);
+        for _ in 0..6 {
+            assert_eq!(
+                strip_elapsed(plain.step().payload()),
+                strip_elapsed(portfolio.step().payload()),
+                "k=1 must be indistinguishable from a plain run"
+            );
+        }
+        assert_eq!(portfolio.winner, 0);
+        assert!(portfolio.portfolio_payload().is_none(), "k=1 adds no portfolio payload");
+    }
+
+    #[test]
+    fn portfolio_runs_k_populations_and_the_winner_is_the_best() {
+        let cfg =
+            GPConfig { population: 30, max_generations: 5, seed: Some(11), ..GPConfig::default() };
+        let mut portfolio = Portfolio::new(&[1.0, 2.0, 4.0, 8.0, 16.0], &cfg, 4);
+        assert_eq!(portfolio.engines.len(), 4, "k populations run");
+        for _ in 0..5 {
+            portfolio.step();
+        }
+        let ranks: Vec<(bool, f64)> = portfolio.engines.iter().map(Portfolio::rank).collect();
+        let win = ranks[portfolio.winner];
+        for (i, rank) in ranks.iter().enumerate() {
+            let beats = rank.0 && !win.0 || rank.0 == win.0 && rank.1 > win.1;
+            assert!(!beats, "population {i} beats the winner");
+        }
+        let payload = portfolio.portfolio_payload().unwrap();
+        assert_eq!(payload["size"], Value::from(4));
+        assert_eq!(payload["winner"], Value::from(portfolio.winner));
+    }
+
+    #[test]
+    fn portfolio_ties_go_to_the_earliest_population() {
+        let seq = vec![1.0, 2.0, 4.0, 8.0];
+        let cfg =
+            GPConfig { population: 30, max_generations: 4, seed: Some(3), ..GPConfig::default() };
+        // Two populations with the same seed evolve identically: a tie.
+        let a = GPEngine::new(seq.clone(), cfg.clone());
+        let b = GPEngine::new(seq, cfg);
+        let mut portfolio = Portfolio::from_engines(vec![a, b]);
+        for _ in 0..4 {
+            portfolio.step();
+        }
+        assert_eq!(portfolio.winner, 0, "ties keep the earliest population");
     }
 }

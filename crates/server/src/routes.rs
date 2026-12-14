@@ -52,6 +52,8 @@ pub struct RunBody {
     pub reference: Option<String>,
     /// Fixed seed.
     pub seed: Option<u64>,
+    /// Number of populations in the portfolio.
+    pub portfolio: Option<usize>,
 }
 
 /// Body of `POST /api/control`.
@@ -151,6 +153,9 @@ pub async fn post_run(
     if b.seed.is_some_and(|s| s > (1 << 31) - 1) {
         return Err(ApiError::unprocessable("seed must be within 0..2**31-1"));
     }
+    if b.portfolio.is_some_and(|k| !(1..=16).contains(&k)) {
+        return Err(ApiError::unprocessable("portfolio must be within 1..16"));
+    }
     let request = RunRequest {
         mode,
         terms: b.terms,
@@ -169,6 +174,7 @@ pub async fn post_run(
         ops: b.ops,
         reference: b.reference,
         seed: b.seed,
+        portfolio: b.portfolio,
     };
     let snapshot = start(&manager, &request)?;
     manager.broadcast(&snapshot);
