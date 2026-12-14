@@ -2656,6 +2656,21 @@ async function loadStats() {
     cell.append(name, frac, gens);
     tiers.appendChild(cell);
   }
+  const ops = $("statsOperators");
+  ops.innerHTML = "";
+  for (const o of data.operators || []) {
+    const chip = document.createElement("span");
+    chip.className = "stats-tier";
+    chip.dataset.tip = i18n.t("Used {0} times in the best solved formulas", o.count);
+    const name = document.createElement("span");
+    name.className = "stats-tier-name";
+    name.textContent = o.op;
+    const count = document.createElement("span");
+    count.className = "num";
+    count.textContent = String(o.count);
+    chip.append(name, count);
+    ops.appendChild(chip);
+  }
 }
 
 /* ---------- controls ---------- */

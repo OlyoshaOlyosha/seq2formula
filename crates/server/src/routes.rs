@@ -368,6 +368,36 @@ pub fn calc_ref_size(text: &str) -> f64 {
     size
 }
 
+/// Operator occurrences in the best solved formula of each sequence.
+fn operator_counts(best: &[(String, Value)]) -> Vec<(String, u64)> {
+    fn walk(ast: &Value, counts: &mut std::collections::HashMap<String, u64>) {
+        let Some(obj) = ast.as_object() else { return };
+        let Some(kind) = obj.get("t").and_then(Value::as_str) else { return };
+        let (label, children): (&str, &[&str]) = match kind {
+            "c" | "n" => return,
+            "~" => ("neg", &["x"]),
+            "f" => (obj.get("n").and_then(Value::as_str).unwrap_or("?"), &["x"]),
+            "if" => ("if", &["c", "a", "b"]),
+            op => (op, &["l", "r"]),
+        };
+        *counts.entry(label.to_string()).or_default() += 1;
+        for key in children {
+            if let Some(child) = obj.get(*key) {
+                walk(child, counts);
+            }
+        }
+    }
+    let mut counts = std::collections::HashMap::new();
+    for (_, entry) in best {
+        if let Some(ast) = entry.get("formula_ast") {
+            walk(ast, &mut counts);
+        }
+    }
+    let mut out: Vec<(String, u64)> = counts.into_iter().collect();
+    out.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+    out
+}
+
 /// `GET /api/stats` - library-wide summary from history.
 pub async fn get_stats(State(manager): State<SharedManager>) -> Json<Value> {
     let history = manager.store.load("history.json", json!([]));
@@ -455,6 +485,10 @@ pub async fn get_stats(State(manager): State<SharedManager>) -> Json<Value> {
         "solved": best.len(),
         "by_tier": by_tier,
         "records": clean,
+        "operators": operator_counts(&best)
+            .into_iter()
+            .map(|(op, count)| json!({"op": op, "count": count}))
+            .collect::<Vec<_>>(),
     }))
 }
 
@@ -602,4 +636,44 @@ pub async fn post_settings(
         "settings": settings_json(&manager.settings()),
         "defaults": settings_json(&crate::config::Settings::default()),
     })))
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn operator_counts_walk_the_best_formulas() {
+        // (n + 3) * sin(n)  and  2 ^ n
+        let best = vec![
+            (
+                "a".to_string(),
+                json!({"formula_ast": {"t": "*", "l": {"t": "+", "l": {"t": "n"}, "r": {"t": "c", "v": 3.0}},
+                        "r": {"t": "f", "n": "sin", "x": {"t": "n"}}}}),
+            ),
+            (
+                "b".to_string(),
+                json!({"formula_ast": {"t": "^", "l": {"t": "c", "v": 2.0}, "r": {"t": "n"}}}),
+            ),
+            (
+                "c".to_string(),
+                json!({"formula_ast": {"t": "~", "x": {"t": "if", "c": {"t": ">", "l": {"t": "n"}, "r": {"t": "c", "v": 1.0}},
+                                  "a": {"t": "n"}, "b": {"t": "n"}}}}),
+            ),
+        ];
+        assert_eq!(
+            operator_counts(&best),
+            vec![
+                ("*".to_string(), 1),
+                ("+".to_string(), 1),
+                (">".to_string(), 1),
+                ("^".to_string(), 1),
+                ("if".to_string(), 1),
+                ("neg".to_string(), 1),
+                ("sin".to_string(), 1),
+            ]
+        );
+    }
 }
