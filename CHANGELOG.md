@@ -18,6 +18,9 @@ All notable changes to this project are documented here. Format based on
 - `sin`/`cos`/`tan` come from the portable `libm` crate (platform-identical values).
 - The neuro engine's production RNG is numpy-compatible PCG64.
 
+### Fixed
+- Stop (and pause) now work while a generation is running: the button was refused with "no active run" whenever the engine was mid-step, which was almost always the case in curve mode.
+
 ## v2.0.0 - 2026-12-12
 
 ### Changed
