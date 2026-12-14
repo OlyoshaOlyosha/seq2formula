@@ -1,0 +1,117 @@
+//! Per-puzzle solve counts for a few T5 puzzles, 9 seeds, GP and neuro.
+//!
+//! `cargo run --release --example bench_puzzles -- <mode> <expr_base:0|1> [ids...]`
+//! A measurement script: panicking on missing input is fine.
+#![allow(clippy::expect_used, clippy::unwrap_used)]
+
+use engine::{BinOpKind, GPConfig, GPEngine, NeuroConfig, NeuroEngine, UnaryFn};
+use serde_json::Value;
+
+const SEEDS: u64 = 9;
+const GP_GENS: u64 = 500;
+const NEURO_GENS: u64 = 200;
+
+fn puzzles() -> Vec<Value> {
+    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../sequences.json");
+    let text = std::fs::read_to_string(path).expect("sequences.json");
+    let data: Value = serde_json::from_str(&text).expect("valid json");
+    data["puzzles"].as_array().expect("puzzles").clone()
+}
+
+fn features(p: &Value) -> (Vec<BinOpKind>, Vec<UnaryFn>, Vec<String>, bool) {
+    let mut ops =
+        vec![BinOpKind::Add, BinOpKind::Sub, BinOpKind::Mul, BinOpKind::Div, BinOpKind::Pow];
+    let mut funcs: Vec<UnaryFn> = Vec::new();
+    let mut consts: Vec<String> = Vec::new();
+    let mut recur = false;
+    for req in p["requires"].as_array().into_iter().flatten() {
+        let token = req.as_str().unwrap_or("");
+        if let Some(f) = UnaryFn::from_str_opt(token) {
+            funcs.push(f);
+            continue;
+        }
+        match token {
+            "mod" => ops.push(BinOpKind::Mod),
+            "if" => ops.extend([BinOpKind::Lt, BinOpKind::Gt]),
+            "pi" => consts.push("pi".into()),
+            "e" => consts.push("e".into()),
+            "prev" => recur = true,
+            _ => {}
+        }
+    }
+    (ops, funcs, consts, recur)
+}
+
+fn terms(p: &Value) -> Vec<f64> {
+    p["terms"].as_array().unwrap().iter().filter_map(Value::as_f64).collect()
+}
+
+fn gp_solved(p: &Value, expr_base: bool) -> usize {
+    let (ops, funcs, consts, recur) = features(p);
+    let t = terms(p);
+    (1..=SEEDS)
+        .filter(|&seed| {
+            let cfg = GPConfig {
+                seed: Some(seed),
+                max_generations: GP_GENS,
+                allowed_ops: Some(ops.clone()),
+                allowed_funcs: Some(funcs.clone()),
+                allowed_consts: Some(consts.clone()),
+                recurrence: recur,
+                expr_base,
+                ..GPConfig::default()
+            };
+            let mut eng = GPEngine::new(t.clone(), cfg);
+            while !eng.done() && !eng.solved {
+                eng.step();
+            }
+            eng.solved
+        })
+        .count()
+}
+
+fn neuro_solved(p: &Value, expr_base: bool) -> usize {
+    let (mut ops, funcs, consts, _) = features(p);
+    if !ops.contains(&BinOpKind::Pow) {
+        ops.push(BinOpKind::Pow);
+    }
+    let t = terms(p);
+    (1..=SEEDS)
+        .filter(|&seed| {
+            let mut cfg = NeuroConfig {
+                seed,
+                max_generations: NEURO_GENS,
+                allowed_ops: ops.clone(),
+                allowed_funcs: funcs.clone(),
+                expr_base,
+                ..NeuroConfig::default()
+            };
+            for c in &consts {
+                if let Some(v) = engine::special_value(c) {
+                    cfg.allowed_consts.push(v);
+                }
+            }
+            let mut eng = NeuroEngine::new(&t, cfg);
+            while !eng.done() && !eng.solved {
+                eng.step();
+            }
+            eng.solved
+        })
+        .count()
+}
+
+fn main() {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let neuro = args.first().is_some_and(|a| a == "neuro");
+    let expr_base = args.get(1).is_some_and(|a| a == "1");
+    let ids: Vec<&String> = args.iter().skip(2).collect();
+    let all = puzzles();
+    for p in all
+        .iter()
+        .filter(|p| ids.is_empty() || ids.contains(&&p["id"].as_str().unwrap_or("").to_string()))
+    {
+        let id = p["id"].as_str().unwrap_or("?");
+        let solved = if neuro { neuro_solved(p, expr_base) } else { gp_solved(p, expr_base) };
+        println!("{id}: {solved}/{SEEDS}");
+    }
+}
