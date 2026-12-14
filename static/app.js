@@ -618,7 +618,7 @@ function playEvolution() {
 
 /* ---------- hover plot previews (history / hall / curiosities) ---------- */
 
-function showPlotPopover(evt, sequence, values, progress) {
+function showPlotPopover(evt, sequence, values, progress, lineage) {
   if (!Array.isArray(sequence) || !sequence.length) return;
   const pop = $("plotPopover");
   const hasProgress = Array.isArray(progress) && progress.length > 1;
@@ -662,7 +662,38 @@ function showPlotPopover(evt, sequence, values, progress) {
     state.charts.popoverProgress.setSize({ width: 304, height: 110 });
     state.charts.popoverProgress.setData([progress.map((p) => p[0]), progress.map((p) => p[1])]);
   }
-  const W = 320, H = hasProgress ? 330 : 190;
+  const linBox = $("plotPopoverLineage");
+  const hasLineage = !!lineage && typeof lineage.text === "string";
+  linBox.hidden = !hasLineage;
+  linBox.replaceChildren();
+  let lineageRows = 0;
+  if (hasLineage) {
+    const caption = document.createElement("div");
+    caption.className = "plot-caption";
+    caption.textContent = i18n.t("Best formula lineage");
+    const tree = document.createElement("ul");
+    tree.className = "lineage-tree";
+    const addNode = (node, list, depth) => {
+      if (!node || depth > 12 || lineageRows >= 24) return;
+      lineageRows += 1;
+      const item = document.createElement("li");
+      const label = document.createElement("span");
+      label.className = "lineage-label";
+      label.textContent = `#${node.gen} ${node.text}`;
+      item.append(label);
+      if (Array.isArray(node.parents) && node.parents.length) {
+        const sub = document.createElement("ul");
+        node.parents.forEach((p) => addNode(p, sub, depth + 1));
+        item.append(sub);
+      }
+      list.append(item);
+    };
+    addNode(lineage, tree, 0);
+    linBox.append(caption, tree);
+  }
+  const lineageH = Math.min(lineageRows * 16, 160);
+  const W = 320, H = (hasProgress ? 330 : 190) + lineageH;
+  pop.dataset.h = String(H);
   pop.style.left = Math.max(8, Math.min(evt.clientX + 14,
     window.innerWidth - W - 10)) + "px";
   pop.style.top = Math.max(8, Math.min(evt.clientY + 12,
@@ -677,13 +708,13 @@ function hidePlotPopover() {
 
 function bindPlotHover(el, getData) {
   el.addEventListener("mouseenter", (e) => {
-    const [seq, vals, progress] = getData();
-    showPlotPopover(e, seq, vals, progress);
+    const [seq, vals, progress, lineage] = getData();
+    showPlotPopover(e, seq, vals, progress, lineage);
   });
   el.addEventListener("mousemove", (e) => {
     const pop = $("plotPopover");
     if (!pop.hidden) {
-      const W = 320, H = $("plotPopoverProgress").hidden ? 190 : 330;
+      const W = 320, H = Number(pop.dataset.h) || 190;
       pop.style.left = Math.max(8, Math.min(e.clientX + 14,
         window.innerWidth - W - 10)) + "px";
       pop.style.top = Math.max(8, Math.min(e.clientY + 12,
@@ -2282,7 +2313,7 @@ async function loadLibrary() {
         result.appendChild(badge);
       }
       
-      bindPlotHover(tr, () => [h.sequence, h.values, h.progress]);
+      bindPlotHover(tr, () => [h.sequence, h.values, h.progress, h.lineage]);
     } else {
       result.textContent = "—";
       result.style.color = "var(--faint)";
@@ -2451,7 +2482,7 @@ async function loadMySeqs() {
     gens.innerHTML = gensText;
     tr.appendChild(gens);
 
-    bindPlotHover(tr, () => [h.sequence, h.values, h.progress]);
+    bindPlotHover(tr, () => [h.sequence, h.values, h.progress, h.lineage]);
     rows.appendChild(tr);
   }
 }

@@ -86,7 +86,13 @@ impl AnyEngine {
         match self {
             Self::Gp(e) => {
                 let r = e.step();
-                (r.payload(), r.solved_now)
+                let mut payload = r.payload();
+                // Genealogy rides along with the generation, outside the
+                // engine payload so the parity fixtures stay untouched.
+                if let Some(obj) = payload.as_object_mut() {
+                    obj.insert("lineage".to_string(), r.lineage.clone());
+                }
+                (payload, r.solved_now)
             }
             Self::Curve(e) => {
                 let r = e.step();
@@ -129,7 +135,15 @@ impl AnyEngine {
         }
     }
 
-    /// Generation that solved it, when known.
+    /// Genealogy of the best formula as a JSON tree (GP only, for now).
+    #[must_use]
+    pub fn best_lineage(&self) -> Value {
+        match self {
+            Self::Gp(e) => e.best_lineage.as_ref().map_or(Value::Null, |l| l.to_json()),
+            Self::Curve(_) | Self::Neuro(_) => Value::Null,
+        }
+    }
+
     #[must_use]
     pub fn solved_gen(&self) -> Option<u64> {
         match self {
@@ -1156,6 +1170,7 @@ pub fn finalize(manager: &SharedManager) {
                         "reference": s.custom_reference,
                         "seed": eng.seed(),
                         "progress": s.progress.iter().map(|&(g, f)| json!([g, f])).collect::<Vec<_>>(),
+                        "lineage": eng.best_lineage(),
                         "solved": true,
                     }));
                 }

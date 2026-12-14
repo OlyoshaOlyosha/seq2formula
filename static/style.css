@@ -583,6 +583,35 @@ input[type="range"] {
   font-size: 11px;
 }
 
+.lineage-tree,
+.lineage-tree ul {
+  margin: 0;
+  padding-left: 12px;
+  list-style: none;
+}
+
+.lineage-tree {
+  max-height: 150px;
+  overflow: auto;
+  padding-left: 0;
+  font-size: 11px;
+}
+
+.lineage-tree li {
+  border-left: 1px solid var(--border);
+  padding-left: 6px;
+  margin: 1px 0;
+}
+
+.lineage-label {
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  display: block;
+  max-width: 270px;
+}
+
 .race-log-formula .katex { font-size: 1.05em; }
 
 .hero-label {

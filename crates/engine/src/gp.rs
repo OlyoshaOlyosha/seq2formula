@@ -14,6 +14,7 @@
 //! everything that draws from the RNG stays sequential, so a run is
 //! reproducible from its seed.
 
+use std::sync::Arc;
 use std::time::Instant;
 
 use rayon::prelude::*;
@@ -134,6 +135,43 @@ impl Best {
     }
 }
 
+/// One node of a formula's genealogy: a tree that existed in some
+/// generation, with the trees it was bred from.
+#[derive(Debug)]
+pub struct Lineage {
+    pub generation: u64,
+    pub text: String,
+    pub parents: Vec<Arc<Lineage>>,
+}
+
+/// Limits for the streamed lineage tree: a deep chain would flood the UI.
+pub const MAX_LINEAGE_NODES: usize = 40;
+/// Depth limit for the streamed lineage tree.
+pub const MAX_LINEAGE_DEPTH: usize = 12;
+
+impl Lineage {
+    /// The JSON tree the dashboard draws (bounded by [`MAX_LINEAGE_NODES`]
+    /// and [`MAX_LINEAGE_DEPTH`], newest node first).
+    #[must_use]
+    pub fn to_json(&self) -> Value {
+        fn walk(node: &Lineage, depth: usize, left: &mut usize) -> Value {
+            *left = left.saturating_sub(1);
+            let mut parents: Vec<Value> = Vec::new();
+            if depth < MAX_LINEAGE_DEPTH {
+                for p in &node.parents {
+                    if *left == 0 {
+                        break;
+                    }
+                    parents.push(walk(p, depth + 1, left));
+                }
+            }
+            json!({ "gen": node.generation, "text": node.text, "parents": parents })
+        }
+        let mut left = MAX_LINEAGE_NODES;
+        walk(self, 0, &mut left)
+    }
+}
+
 /// One generation's result, streamed to the dashboard.
 #[derive(Debug, Clone)]
 #[allow(clippy::struct_excessive_bools)]
@@ -150,6 +188,9 @@ pub struct GenerationResult {
     pub stats: Value,
     pub elapsed_ms: f64,
     pub population: usize,
+    /// Genealogy of the best formula (JSON tree, bounded); not part of
+    /// [`Self::payload`] so the parity fixtures stay untouched.
+    pub lineage: Value,
 }
 
 impl GenerationResult {
@@ -194,6 +235,10 @@ pub struct GPEngine<R: Rng> {
     pub rng: R,
     pub generation: u64,
     pub population: Vec<Node>,
+    /// Genealogy of each individual in `population`, index-aligned with it.
+    pub lin_pop: Vec<Arc<Lineage>>,
+    /// Genealogy of the best formula seen so far.
+    pub best_lineage: Option<Arc<Lineage>>,
     pub best_ever: Option<Best>,
     pub shortest_exact: Option<Best>,
     pub solved: bool,
@@ -227,6 +272,10 @@ impl<R: Rng> GPEngine<R> {
         let specials: Vec<f64> = const_tokens.iter().filter_map(|t| special_value(t)).collect();
         let population =
             initial_population(&mut rng, cfg.population, cfg.max_depth, &ops, &funcs, &specials);
+        let lin_pop: Vec<Arc<Lineage>> = population
+            .iter()
+            .map(|n| Arc::new(Lineage { generation: 0, text: n.to_text(), parents: Vec::new() }))
+            .collect();
         let current_window = cfg.stagnation_window;
         Self {
             seq,
@@ -237,6 +286,8 @@ impl<R: Rng> GPEngine<R> {
             rng,
             generation: 0,
             population,
+            lin_pop,
+            best_lineage: None,
             best_ever: None,
             shortest_exact: None,
             solved: false,
@@ -311,6 +362,7 @@ impl<R: Rng> GPEngine<R> {
         let new_best =
             self.best_ever.as_ref().is_none_or(|b| true_best_score.error < b.score.error - 1e-12);
         if new_best {
+            self.best_lineage = Some(Arc::clone(&self.lin_pop[true_best_idx]));
             self.best_ever = Some(Best { node: true_best_node, score: true_best_score });
         }
 
@@ -352,10 +404,19 @@ impl<R: Rng> GPEngine<R> {
         }
 
         // Sort exactly once, after all fitness modifications (stable, like
-        // Python's sorted()).
-        scored.sort_by(|a, b| {
-            b.1.fitness.partial_cmp(&a.1.fitness).unwrap_or(std::cmp::Ordering::Equal)
+        // Python's sorted()). Sorting an index vector keeps the
+        // population's genealogy aligned with the same permutation.
+        let mut order: Vec<usize> = (0..scored.len()).collect();
+        order.sort_by(|&a, &b| {
+            scored[b]
+                .1
+                .fitness
+                .partial_cmp(&scored[a].1.fitness)
+                .unwrap_or(std::cmp::Ordering::Equal)
         });
+        let lin_sorted: Vec<Arc<Lineage>> =
+            order.iter().map(|&i| Arc::clone(&self.lin_pop[i])).collect();
+        scored = order.iter().map(|&i| scored[i].clone()).collect();
         self.exact_pool = scored.iter().filter(|(_, sc)| sc.exact).cloned().collect();
 
         // Anti-stagnation: adaptive shock.
@@ -457,58 +518,77 @@ impl<R: Rng> GPEngine<R> {
             stats,
             elapsed_ms: started.elapsed().as_secs_f64() * 1000.0,
             population: self.cfg.population,
+            lineage: self.best_lineage.as_ref().map_or(Value::Null, |l| l.to_json()),
         };
+        let (population, lin_pop) = self.breed(&scored, &lin_sorted);
+        self.population = population;
+        self.lin_pop = lin_pop;
         self.generation += 1;
-        self.population = self.breed(&scored);
         result
     }
 
     // -- breeding -------------------------------------------------------
 
-    fn breed(&mut self, scored: &[(Node, Score)]) -> Vec<Node> {
+    fn breed(
+        &mut self,
+        scored: &[(Node, Score)],
+        lin: &[Arc<Lineage>],
+    ) -> (Vec<Node>, Vec<Arc<Lineage>>) {
         let cfg = self.cfg.clone();
-        let elite: Vec<Node> = if self.solved {
+        let elite: Vec<(Node, Arc<Lineage>)> = if self.solved {
             // Elites must stay exact: a short almost-correct tree could
             // outscore a long exact one and drag the population back.
             let mut exact = self.exact_pool.clone();
             exact.sort_by_key(|(_, sc)| sc.size);
-            let pool: &[(Node, Score)] = if exact.is_empty() { scored } else { &exact };
-            pool.iter().take(cfg.elitism).map(|(n, _)| n.clone()).collect()
+            if exact.is_empty() {
+                scored
+                    .iter()
+                    .zip(lin)
+                    .take(cfg.elitism)
+                    .map(|((n, _), l)| (n.clone(), Arc::clone(l)))
+                    .collect()
+            } else {
+                // Exact-pool entries keep no genealogy; root them here.
+                exact
+                    .iter()
+                    .take(cfg.elitism)
+                    .map(|(n, _)| self.fresh_lineage(n.clone(), Vec::new()))
+                    .collect()
+            }
         } else {
-            scored.iter().take(cfg.elitism).map(|(n, _)| n.clone()).collect()
+            scored
+                .iter()
+                .zip(lin)
+                .take(cfg.elitism)
+                .map(|((n, _), l)| (n.clone(), Arc::clone(l)))
+                .collect()
         };
-        let mut offspring: Vec<Node> = Vec::new();
+        let mut offspring: Vec<(Node, Arc<Lineage>)> = Vec::new();
         // Random immigrants: a constant trickle of fresh trees keeps
         // baseline diversity from collapsing into clones.
         #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
         let immigrants = (cfg.population as f64 * cfg.random_immigrants) as usize;
         for _ in 0..immigrants {
             if elite.len() + offspring.len() < cfg.population {
-                offspring.push(random_tree(
-                    &mut self.rng,
-                    3,
-                    true,
-                    &self.ops,
-                    &self.funcs,
-                    &self.specials,
-                ));
+                let child =
+                    random_tree(&mut self.rng, 3, true, &self.ops, &self.funcs, &self.specials);
+                let entry = self.fresh_lineage(child, Vec::new());
+                offspring.push(entry);
             }
         }
         while elite.len() + offspring.len() < cfg.population {
             if self.shock_now && self.rng.random() < cfg.shock_fraction {
-                offspring.push(random_tree(
-                    &mut self.rng,
-                    3,
-                    true,
-                    &self.ops,
-                    &self.funcs,
-                    &self.specials,
-                ));
+                let child =
+                    random_tree(&mut self.rng, 3, true, &self.ops, &self.funcs, &self.specials);
+                let entry = self.fresh_lineage(child, Vec::new());
+                offspring.push(entry);
                 continue;
             }
-            let a = self.tournament(scored);
+            let (a, a_lin) = self.tournament(scored, lin);
+            let mut parents = vec![a_lin];
             let mut child = if self.rng.random() < cfg.p_crossover {
-                let b = self.tournament(scored);
+                let (b, b_lin) = self.tournament(scored, lin);
+                parents.push(b_lin);
                 crossover(
                     &mut self.rng,
                     &a,
@@ -556,14 +636,26 @@ impl<R: Rng> GPEngine<R> {
                     );
                 }
             }
-            offspring.push(child);
+            let entry = self.fresh_lineage(child, parents);
+            offspring.push(entry);
         }
-        let mut population = elite;
-        population.extend(offspring);
-        population
+        let mut population: Vec<Node> = elite.iter().map(|(n, _)| n.clone()).collect();
+        let mut lin_pop: Vec<Arc<Lineage>> = elite.iter().map(|(_, l)| Arc::clone(l)).collect();
+        population.extend(offspring.iter().map(|(n, _)| n.clone()));
+        lin_pop.extend(offspring.iter().map(|(_, l)| Arc::clone(l)));
+        (population, lin_pop)
     }
 
-    fn tournament(&mut self, scored: &[(Node, Score)]) -> Node {
+    fn fresh_lineage(&self, node: Node, parents: Vec<Arc<Lineage>>) -> (Node, Arc<Lineage>) {
+        let lin = Arc::new(Lineage { generation: self.generation, text: node.to_text(), parents });
+        (node, lin)
+    }
+
+    fn tournament(
+        &mut self,
+        scored: &[(Node, Score)],
+        lin: &[Arc<Lineage>],
+    ) -> (Node, Arc<Lineage>) {
         // During shrink breed only within the exact pool: with two elites in
         // 500 trees a blind tournament never picks them.
         let exact =
@@ -571,12 +663,26 @@ impl<R: Rng> GPEngine<R> {
         if !exact.is_empty() {
             let n = exact.len();
             let idx = self.rng.randbelow(n);
-            let mut winner = exact[idx].0.clone();
+            let mut winner = (
+                exact[idx].0.clone(),
+                Arc::new(Lineage {
+                    generation: self.generation,
+                    text: exact[idx].0.to_text(),
+                    parents: Vec::new(),
+                }),
+            );
             let mut win_fit = exact[idx].1.fitness;
             for _ in 0..self.cfg.tournament.saturating_sub(1) {
                 let (node, sc) = &exact[self.rng.randbelow(n)];
                 if sc.fitness > win_fit {
-                    winner = node.clone();
+                    winner = (
+                        node.clone(),
+                        Arc::new(Lineage {
+                            generation: self.generation,
+                            text: node.to_text(),
+                            parents: Vec::new(),
+                        }),
+                    );
                     win_fit = sc.fitness;
                 }
             }
@@ -584,12 +690,13 @@ impl<R: Rng> GPEngine<R> {
         }
         let n = scored.len();
         let idx = self.rng.randbelow(n);
-        let mut winner = scored[idx].0.clone();
+        let mut winner = (scored[idx].0.clone(), Arc::clone(&lin[idx]));
         let mut win_fit = scored[idx].1.fitness;
         for _ in 0..self.cfg.tournament.saturating_sub(1) {
-            let (node, sc) = &scored[self.rng.randbelow(n)];
+            let i = self.rng.randbelow(n);
+            let (node, sc) = &scored[i];
             if sc.fitness > win_fit {
-                winner = node.clone();
+                winner = (node.clone(), Arc::clone(&lin[i]));
                 win_fit = sc.fitness;
             }
         }
@@ -691,5 +798,65 @@ impl<R: Rng> GPEngine<R> {
             .take(limit)
             .map(|(_, best, gen_no)| json!({"formula": best.payload(), "gen": gen_no}))
             .collect()
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod tests {
+    use super::*;
+
+    fn count_nodes(value: &Value) -> usize {
+        let kids = value
+            .get("parents")
+            .and_then(Value::as_array)
+            .map_or(0, |p| p.iter().map(count_nodes).sum::<usize>());
+        1 + kids
+    }
+
+    fn check_links(node: &Lineage, current: u64) {
+        assert!(node.generation < current, "child {current} not younger than its parent");
+        for parent in &node.parents {
+            check_links(parent, node.generation);
+        }
+    }
+
+    #[test]
+    fn lineage_links_every_child_to_an_older_parent() {
+        let cfg =
+            GPConfig { population: 40, max_generations: 8, seed: Some(3), ..GPConfig::default() };
+        let mut engine = GPEngine::new(vec![1.0, 2.0, 4.0, 8.0, 16.0], cfg);
+        for _ in 0..8 {
+            engine.step();
+        }
+        let best = engine.best_lineage.as_ref().expect("a best lineage after 8 generations");
+        check_links(best, engine.generation);
+        assert!(count_nodes(&best.to_json()) <= MAX_LINEAGE_NODES);
+        // Every lineage entry is a formula that the engine rendered at some point.
+        assert_ne!(best.text, "");
+    }
+
+    #[test]
+    fn lineage_json_stays_bounded() {
+        let mut node =
+            Arc::new(Lineage { generation: 0, text: "n".to_string(), parents: Vec::new() });
+        for g in 1..100 {
+            node = Arc::new(Lineage {
+                generation: g,
+                text: format!("n + {g}"),
+                parents: vec![Arc::clone(&node)],
+            });
+        }
+        let json = node.to_json();
+        assert!(count_nodes(&json) <= MAX_LINEAGE_NODES);
+        // Depth is capped too: walk down and count the levels.
+        let mut depth = 1;
+        let mut cur = &json;
+        while let Some(next) = cur.get("parents").and_then(Value::as_array).and_then(|p| p.first())
+        {
+            depth += 1;
+            cur = next;
+        }
+        assert!(depth <= MAX_LINEAGE_DEPTH + 1);
     }
 }

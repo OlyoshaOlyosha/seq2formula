@@ -1083,6 +1083,8 @@ impl<R: Rng> NeuroEngine<R> {
             stats: Value::Object(stats),
             elapsed_ms: t0.elapsed().as_secs_f64() * 1000.0,
             population: self.cfg.population,
+            // Genealogy is tracked by the GP engine only for now.
+            lineage: Value::Null,
         }
     }
 
