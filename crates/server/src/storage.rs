@@ -21,6 +21,8 @@ pub mod limits {
     pub const CURVE_CURIOSITY_CAP: usize = 40;
     /// User-saved drawings kept in `curve_drawings.json`.
     pub const DRAWINGS_CAP: usize = 50;
+    /// User-saved sequences kept in `library.json`.
+    pub const LIBRARY_CAP: usize = 200;
     /// Lower bound of the near-miss band (two-sided distance).
     pub const CURVE_CURIOSITY_MIN: f64 = 0.002;
     /// Upper bound of the near-miss band.

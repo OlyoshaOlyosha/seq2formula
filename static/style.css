@@ -1170,3 +1170,36 @@ input[type="range"] {
 /* curve tab stat parity */
 .curve-race-formula { margin-right: 10px; }
 .curve-hero .hero-formula { margin-bottom: 6px; }
+
+/* saved-sequence library bar (my sequences tab) */
+.library-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 6px 2px 10px; }
+.library-bar[hidden] { display: none; }
+.library-bar .input { width: 200px; }
+.library-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.library-chip {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--raised);
+  overflow: hidden;
+}
+.library-chip-label {
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  padding: 4px 8px;
+  cursor: pointer;
+}
+.library-chip-label:hover { color: var(--positive); }
+.library-chip-del {
+  border: 0;
+  border-left: 1px solid var(--border);
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  padding: 4px 8px;
+  cursor: pointer;
+}
+.library-chip-del:hover { color: var(--amber); }

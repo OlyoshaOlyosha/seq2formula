@@ -535,6 +535,15 @@ pub fn resolve_terms(
     let Some(terms) = terms else {
         return Err(ApiError::unprocessable("provide terms or puzzle_id"));
     };
+    validate_terms(terms)?;
+    Ok((terms.to_vec(), None))
+}
+
+/// Validate an explicit sequence: length and value bounds.
+///
+/// # Errors
+/// Too short/long, non-finite or huge terms.
+pub fn validate_terms(terms: &[f64]) -> Result<(), ApiError> {
     if !(limits::MIN_TERMS..=limits::MAX_TERMS).contains(&terms.len()) {
         return Err(ApiError::unprocessable(format!(
             "sequence length must be {}..{}",
@@ -547,7 +556,7 @@ pub fn resolve_terms(
             return Err(ApiError::unprocessable("terms must be finite numbers within 1e9"));
         }
     }
-    Ok((terms.to_vec(), None))
+    Ok(())
 }
 
 /// Validate a single-stroke cloud: unit square, bounded count.

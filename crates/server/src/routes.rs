@@ -99,6 +99,15 @@ pub struct DrawingBody {
     pub strokes: Vec<Vec<Vec<f64>>>,
 }
 
+/// Body of `POST /api/library`.
+#[derive(Debug, serde::Deserialize)]
+pub struct LibraryBody {
+    /// Entry name (the replace key).
+    pub name: String,
+    /// Sequence terms.
+    pub terms: Vec<f64>,
+}
+
 fn pairs(points: &[Vec<f64>], what: &str) -> Result<Vec<(f64, f64)>, ApiError> {
     points
         .iter()
@@ -602,6 +611,77 @@ pub async fn delete_drawing(
     Ok(Json(json!({"ok": true})))
 }
 
+/// Insert or replace a library entry by name, keeping the newest `cap`.
+fn library_upsert(
+    mut items: Vec<Value>,
+    name: &str,
+    terms: &[f64],
+    id: i64,
+    ts: &str,
+) -> Vec<Value> {
+    items.retain(|e| e.get("name").and_then(Value::as_str) != Some(name));
+    items.push(json!({"id": id, "name": name, "terms": terms, "ts": ts}));
+    let keep = items.len().saturating_sub(limits::LIBRARY_CAP);
+    items.drain(..keep);
+    items
+}
+
+/// Remove one library entry; `None` when the id is unknown.
+fn library_remove(items: &[Value], id: i64) -> Option<Vec<Value>> {
+    let rest: Vec<Value> =
+        items.iter().filter(|e| e.get("id").and_then(Value::as_i64) != Some(id)).cloned().collect();
+    (rest.len() != items.len()).then_some(rest)
+}
+
+/// `GET /api/library` - saved sequences, newest first.
+pub async fn get_seq_library(State(manager): State<SharedManager>) -> Json<Value> {
+    let library = manager.store.load("library.json", json!([]));
+    let mut items = library.as_array().cloned().unwrap_or_default();
+    items.reverse();
+    items.truncate(limits::LIBRARY_CAP);
+    Json(json!({"entries": items}))
+}
+
+/// `POST /api/library` - save (or replace by name) a sequence.
+pub async fn save_seq_library(
+    State(manager): State<SharedManager>,
+    Json(body): Json<LibraryBody>,
+) -> Result<Json<Value>, ApiError> {
+    let name = body.name.trim();
+    if name.is_empty() || name.chars().count() > 60 {
+        return Err(ApiError::unprocessable("name must be 1..60 characters"));
+    }
+    crate::manager::validate_terms(&body.terms)?;
+    let items =
+        manager.store.load("library.json", json!([])).as_array().cloned().unwrap_or_default();
+    let id = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| i64::try_from(d.as_millis()).unwrap_or(i64::MAX));
+    let items = library_upsert(items, name, &body.terms, id, &crate::manager::now_iso());
+    manager
+        .store
+        .save("library.json", &Value::Array(items))
+        .map_err(|e| ApiError { status: 500, message: e.to_string() })?;
+    Ok(Json(json!({"ok": true})))
+}
+
+/// `DELETE /api/library/{id}` - remove one saved sequence.
+pub async fn delete_seq_library(
+    State(manager): State<SharedManager>,
+    Path(entry_id): Path<i64>,
+) -> Result<Json<Value>, ApiError> {
+    let items =
+        manager.store.load("library.json", json!([])).as_array().cloned().unwrap_or_default();
+    let Some(rest) = library_remove(&items, entry_id) else {
+        return Err(ApiError::not_found("no such saved sequence"));
+    };
+    manager
+        .store
+        .save("library.json", &Value::Array(rest))
+        .map_err(|e| ApiError { status: 500, message: e.to_string() })?;
+    Ok(Json(json!({"ok": true})))
+}
+
 /// `speed_max` is an int in the Python defaults, so keep whole numbers as
 /// JSON integers there (everything else stays a float).
 fn settings_json(settings: &crate::config::Settings) -> Value {
@@ -675,5 +755,35 @@ mod tests {
                 ("sin".to_string(), 1),
             ]
         );
+    }
+
+    #[test]
+    fn library_entries_replace_by_name_and_keep_the_cap() {
+        let mut items = Vec::new();
+        items = library_upsert(items, "fib", &[1.0, 1.0, 2.0], 1, "t1");
+        items = library_upsert(items, "squares", &[1.0, 4.0, 9.0], 2, "t2");
+        assert_eq!(items.len(), 2);
+        // the same name replaces the old entry instead of duplicating it
+        items = library_upsert(items, "fib", &[2.0, 3.0, 5.0], 3, "t3");
+        assert_eq!(items.len(), 2);
+        let fib = items.iter().find(|e| e["name"] == "fib").expect("fib is saved");
+        assert_eq!(fib["id"], 3);
+        assert_eq!(fib["terms"], json!([2.0, 3.0, 5.0]));
+        // over the cap the oldest entries go
+        for i in 0..limits::LIBRARY_CAP {
+            let id = i64::try_from(i).expect("the cap fits in i64");
+            items = library_upsert(items, &format!("s{i}"), &[i as f64], 10 + id, "t");
+        }
+        assert_eq!(items.len(), limits::LIBRARY_CAP);
+        assert!(items.iter().all(|e| e["name"] != "squares"));
+    }
+
+    #[test]
+    fn library_remove_reports_unknown_ids() {
+        let items = vec![json!({"id": 1, "name": "a"}), json!({"id": 2, "name": "b"})];
+        let rest = library_remove(&items, 1).expect("id 1 exists");
+        assert_eq!(rest.len(), 1);
+        assert_eq!(rest[0]["name"], "b");
+        assert!(library_remove(&items, 99).is_none());
     }
 }

@@ -1902,10 +1902,11 @@ function setConn(ok) {
 
 /* ---------- REST ---------- */
 
-async function api(path, body) {
+async function api(path, body, method) {
   const opts = body
     ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }
     : {};
+  if (method) opts.method = method;
   const resp = await fetch(path, opts);
   if (!resp.ok) {
     let detail = "";
@@ -2297,6 +2298,35 @@ async function loadLibrary() {
   }
 }
 
+async function loadSavedSeqs() {
+  const data = await api("/api/library");
+  const chips = $("libChips");
+  chips.innerHTML = "";
+  for (const e of data.entries) {
+    const chip = document.createElement("span");
+    chip.className = "library-chip";
+    const label = document.createElement("button");
+    label.className = "library-chip-label";
+    label.textContent = e.name;
+    label.title = i18n.t("Load {0} into the search", e.name);
+    label.addEventListener("click", () => {
+      $("seqInput").value = e.terms.map(fmtNum).join(" ");
+      localStorage.setItem("seq2formula_seq", $("seqInput").value);
+      $("ptabSearch").click();
+    });
+    const del = document.createElement("button");
+    del.className = "library-chip-del";
+    del.textContent = "×";
+    del.title = i18n.t("Delete {0}", e.name);
+    del.addEventListener("click", async () => {
+      await api(`/api/library/${e.id}`, null, "DELETE");
+      loadSavedSeqs();
+    });
+    chip.append(label, del);
+    chips.appendChild(chip);
+  }
+}
+
 async function loadMySeqs() {
   // the async body fills the DOM after awaits — translate after it settles
   setTimeout(() => { if (window.i18n && i18n.lang !== "en") i18n.apply(); }, 500);
@@ -2615,6 +2645,7 @@ function refreshAll() {
   Promise.all([
     loadPuzzles().catch(() => {}),
     loadLibrary().catch(() => {}),
+    loadSavedSeqs().catch(() => {}),
     loadMySeqs().catch(() => {}),
     loadCuriosities().catch(() => {}),
     loadStats().catch(() => {}),
@@ -3212,6 +3243,8 @@ function bindControls() {
       }
       // the curiosities tab hosts two tables: sequence + curve curiosities
       $("curveCurioTable").hidden = tabId !== "tabCurio";
+      // the saved-sequence bar belongs to the "my sequences" tab only
+      $("libBar").hidden = tabId !== "tabMySeqs";
       $("resultsMeta").textContent = RESULT_META[metaKey];
       // reset the text search, but keep the dropdown filter
       $("tableSearch").value = "";
@@ -3357,6 +3390,19 @@ function bindControls() {
       await api("/api/autopilot", { items, gens, ops: [...state.ops] });
     } catch (err) {
       alertErr(i18n.t("failed to start autopilot: ") + err.message);
+    }
+  });
+
+  // save the search-field sequence into the named library
+  $("libSave").addEventListener("click", async () => {
+    try {
+      const terms = parseTerms($("seqInput").value);
+      const name = $("libName").value.trim() || terms.map(fmtNum).join(" ");
+      await api("/api/library", { name, terms });
+      $("libName").value = "";
+      loadSavedSeqs();
+    } catch (err) {
+      alertErr(i18n.t("failed to save the sequence: ") + err.message);
     }
   });
 

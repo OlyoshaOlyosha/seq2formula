@@ -33,6 +33,11 @@ pub fn router(manager: SharedManager, root: &Path) -> Router {
         .route("/api/curve_curiosities", get(crate::routes::get_curve_curiosities))
         .route("/api/drawings", get(crate::routes::get_drawings).post(crate::routes::save_drawing))
         .route("/api/drawings/{id}", delete(crate::routes::delete_drawing))
+        .route(
+            "/api/library",
+            get(crate::routes::get_seq_library).post(crate::routes::save_seq_library),
+        )
+        .route("/api/library/{id}", delete(crate::routes::delete_seq_library))
         .route("/api/settings", get(crate::routes::get_settings).post(crate::routes::post_settings))
         .route("/api/status", get(crate::routes::get_status))
         .route("/api/autopilot", post(crate::routes::post_autopilot))
