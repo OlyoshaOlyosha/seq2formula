@@ -3,7 +3,7 @@
 All notable changes to this project are documented here. Format based on
 [Keep a Changelog](https://keepachangelog.com); versions follow semver.
 
-## Unreleased
+## v2.1.0 - 2026-12-14
 
 ### Added
 - Saved-sequence library: name a sequence and keep it ("My sequences" tab), REST `/api/library` with a 200-entry cap.
