@@ -935,6 +935,12 @@ async fn loop_step(manager: &SharedManager, next_gen: &mut Option<Instant>) -> b
         (done, cm, ap, ag)
     };
     manager.broadcast(&payload);
+    if manager.lock().status == Status::Finished {
+        // stop() arrived while this generation ran on the blocking thread:
+        // the engine is back now, so finalize the run properly.
+        finalize(manager);
+        return false;
+    }
     if done && !continue_mode {
         finalize(manager);
         return false;
@@ -984,17 +990,20 @@ pub fn stop(manager: &SharedManager, reason: &str, notify: bool) {
     let mut finalize_now = false;
     {
         let mut s = manager.lock();
-        if s.engine.is_some() && !matches!(s.status, Status::Idle | Status::Finished) {
+        if !matches!(s.status, Status::Idle | Status::Finished) {
+            // Running or paused. The engine may be absent for a moment while
+            // a generation runs on a blocking thread; the paced loop then
+            // finalizes once the engine is back.
             s.status = Status::Finished;
             s.finish_reason = Some(reason.to_string());
-            finalize_now = notify;
+            finalize_now = notify && s.engine.is_some();
         } else if s.status == Status::Finished {
             // Stopping a finished run discards it: the UI gets a fresh
             // state for the next task.
             s.status = Status::Idle;
             s.engine = None;
             s.finish_reason = None;
-        } else if s.engine.is_none() {
+        } else {
             s.status = Status::Idle;
         }
     }
@@ -1011,7 +1020,13 @@ pub fn control(manager: &SharedManager, action: Action) -> Result<Value, ApiErro
     let mut needs_loop = false;
     {
         let mut s = manager.lock();
-        if s.engine.is_none() || s.status == Status::Idle {
+        // A step runs on a blocking thread with the engine temporarily taken
+        // out; that window is still an active run, so stop/pause must not be
+        // refused just because `engine` is None.
+        let in_flight = matches!(s.status, Status::Running | Status::Paused);
+        if s.status == Status::Idle
+            || (s.engine.is_none() && !in_flight && s.status != Status::Finished)
+        {
             return Err(ApiError::conflict("no active run"));
         }
         match action {
@@ -1410,6 +1425,24 @@ mod tests {
         assert_eq!(points.first().unwrap().0, 1);
         assert_eq!(points.last().unwrap(), &(250, 250.0));
         assert!(points.windows(2).all(|w| w[0].0 < w[1].0 && w[0].1 <= w[1].1));
+    }
+
+    #[test]
+    fn stop_is_accepted_while_a_generation_is_in_flight() {
+        // A step takes the engine out of the state; stop must still work.
+        let root = std::env::temp_dir();
+        let m = RunManager::new(Store::new(root.clone()), root);
+        {
+            let mut s = m.lock();
+            s.status = Status::Running;
+            s.engine = None;
+        }
+        let snap = control(&m, Action::Stop).unwrap();
+        assert_eq!(snap["status"], "finished");
+        assert_eq!(snap["finish_reason"], "stopped_by_user");
+        // A second stop clears the finished run.
+        control(&m, Action::Stop).unwrap();
+        assert_eq!(m.lock().status, Status::Idle);
     }
 
     #[test]
