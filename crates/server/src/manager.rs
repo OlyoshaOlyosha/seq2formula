@@ -496,8 +496,16 @@ impl RunManager {
     }
 }
 
-/// Enabled grammar features: (binary ops, unary functions, specials).
-pub type GrammarSet = (Option<Vec<BinOpKind>>, Option<Vec<UnaryFn>>, Option<Vec<String>>);
+/// Enabled grammar features split out of the flat token list.
+#[derive(Debug, Clone)]
+pub struct GrammarSet {
+    /// `None` = the full set.
+    pub ops: Option<Vec<BinOpKind>>,
+    pub funcs: Option<Vec<UnaryFn>>,
+    pub consts: Option<Vec<String>>,
+    /// The `prev` terminal (grammar v3 recurrence), off unless requested.
+    pub recurrence: bool,
+}
 
 /// Split the flat feature-token list into (ops, funcs, consts); `None`
 /// members mean "the full set".
@@ -506,7 +514,7 @@ pub type GrammarSet = (Option<Vec<BinOpKind>>, Option<Vec<UnaryFn>>, Option<Vec<
 /// Unknown tokens, or nothing enabled.
 pub fn validate_grammar(ops: Option<&[String]>) -> Result<GrammarSet, ApiError> {
     let Some(tokens) = ops else {
-        return Ok((None, None, None));
+        return Ok(GrammarSet { ops: None, funcs: None, consts: None, recurrence: false });
     };
     if tokens.is_empty() {
         return Err(ApiError::unprocessable("at least one feature must be enabled"));
@@ -520,7 +528,7 @@ pub fn validate_grammar(ops: Option<&[String]>) -> Result<GrammarSet, ApiError> 
             !op_names.contains(&t.as_str())
                 && !cmp_names.contains(&t.as_str())
                 && !func_names.contains(&t.as_str())
-                && !["pi", "e", "if"].contains(&t.as_str())
+                && !["pi", "e", "if", "prev"].contains(&t.as_str())
         })
         .collect();
     if !bad.is_empty() {
@@ -549,7 +557,8 @@ pub fn validate_grammar(ops: Option<&[String]>) -> Result<GrammarSet, ApiError> 
         .collect();
     let consts: Vec<String> =
         ordered.iter().filter(|t| ["pi", "e"].contains(&t.as_str())).cloned().collect();
-    Ok((Some(bin_ops), Some(funcs), Some(consts)))
+    let recurrence = ordered.iter().any(|t| t == "prev");
+    Ok(GrammarSet { ops: Some(bin_ops), funcs: Some(funcs), consts: Some(consts), recurrence })
 }
 
 /// Resolve the target sequence of a request.
@@ -684,7 +693,8 @@ fn special_consts(tokens: &[String]) -> Vec<f64> {
 /// Validation failures of the request.
 pub fn start(manager: &SharedManager, request: &RunRequest) -> Result<Value, ApiError> {
     stop(manager, "replaced", false);
-    let (ops, funcs, consts) = validate_grammar(request.ops.as_deref())?;
+    let grammar = validate_grammar(request.ops.as_deref())?;
+    let (ops, funcs, consts) = (&grammar.ops, &grammar.funcs, &grammar.consts);
     let settings = manager.settings();
     let seed = request.seed.unwrap_or_else(|| {
         use std::hash::{BuildHasher, Hasher, RandomState};
@@ -763,6 +773,7 @@ pub fn start(manager: &SharedManager, request: &RunRequest) -> Result<Value, Api
                 allowed_ops: ops.clone(),
                 allowed_funcs: funcs.clone(),
                 allowed_consts: consts.clone(),
+                recurrence: grammar.recurrence,
                 shrink_generations: settings.shrink_generations,
                 shrink_parsimony: settings.shrink_parsimony,
                 ..GPConfig::default()

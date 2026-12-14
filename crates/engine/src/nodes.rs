@@ -135,6 +135,8 @@ impl BinOpKind {
 pub enum Node {
     Const(f64),
     Var,
+    /// The previous term's value (grammar v3 recurrence, opt-in).
+    Prev,
     Neg(Box<Node>),
     UnOp(UnaryFn, Box<Node>),
     BinOp(BinOpKind, Box<Node>, Box<Node>),
@@ -152,7 +154,7 @@ impl Node {
     #[must_use]
     pub fn size(&self) -> usize {
         match self {
-            Self::Const(_) | Self::Var => 1,
+            Self::Const(_) | Self::Var | Self::Prev => 1,
             Self::Neg(child) | Self::UnOp(_, child) => 1 + child.size(),
             Self::BinOp(_, left, right) => 1 + left.size() + right.size(),
             Self::If(cond, then, otherwise) => 1 + cond.size() + then.size() + otherwise.size(),
@@ -163,11 +165,25 @@ impl Node {
     #[must_use]
     pub fn depth(&self) -> usize {
         match self {
-            Self::Const(_) | Self::Var => 1,
+            Self::Const(_) | Self::Var | Self::Prev => 1,
             Self::Neg(child) | Self::UnOp(_, child) => 1 + child.depth(),
             Self::BinOp(_, left, right) => 1 + left.depth().max(right.depth()),
             Self::If(cond, then, otherwise) => {
                 1 + cond.depth().max(then.depth()).max(otherwise.depth())
+            }
+        }
+    }
+
+    /// Whether the tree refers to the previous term (needs a recurrence).
+    #[must_use]
+    pub fn contains_prev(&self) -> bool {
+        match self {
+            Self::Prev => true,
+            Self::Const(_) | Self::Var => false,
+            Self::Neg(child) | Self::UnOp(_, child) => child.contains_prev(),
+            Self::BinOp(_, left, right) => left.contains_prev() || right.contains_prev(),
+            Self::If(cond, then, otherwise) => {
+                cond.contains_prev() || then.contains_prev() || otherwise.contains_prev()
             }
         }
     }
@@ -194,7 +210,7 @@ impl Node {
             Self::UnOp(_, child) => 2.0 + child.weighted_size(),
             Self::Neg(child) => 1.0 + child.weighted_size(),
             Self::Const(value) => const_weight(*value),
-            Self::Var => 1.0,
+            Self::Var | Self::Prev => 1.0,
         }
     }
 
@@ -211,6 +227,7 @@ impl Node {
         match self {
             Self::Const(value) => out.push_str(&num_text(*value)),
             Self::Var => out.push('n'),
+            Self::Prev => out.push_str("prev"),
             // Unary minus binds looser than ^ and tighter than * /.
             Self::Neg(child) => {
                 out.push('-');
@@ -277,6 +294,7 @@ impl Node {
         match self {
             Self::Const(value) => json!({"t": "c", "v": value}),
             Self::Var => json!({"t": "n"}),
+            Self::Prev => json!({"t": "p"}),
             Self::Neg(child) => json!({"t": "~", "x": child.to_json()}),
             Self::UnOp(f, child) => json!({"t": "f", "n": f.as_str(), "x": child.to_json()}),
             Self::If(cond, then, otherwise) => json!({
@@ -315,6 +333,7 @@ impl Node {
                 Ok(Self::Const(v))
             }
             "n" => Ok(Self::Var),
+            "p" => Ok(Self::Prev),
             "~" => Ok(Self::Neg(Box::new(Self::from_json_at(&obj["x"], depth + 1)?))),
             "f" => {
                 let name = obj["n"].as_str().unwrap_or_default();

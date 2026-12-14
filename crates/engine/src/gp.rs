@@ -76,6 +76,8 @@ pub struct GPConfig {
     pub stagnation_max: u64,
     pub stagnation_factor: f64,
     pub random_immigrants: f64,
+    /// Enable the `prev` terminal (grammar v3 recurrence). Off by default.
+    pub recurrence: bool,
 }
 
 impl Default for GPConfig {
@@ -101,6 +103,7 @@ impl Default for GPConfig {
             stagnation_max: STAGNATION_MAX,
             stagnation_factor: STAGNATION_FACTOR,
             random_immigrants: 0.02,
+            recurrence: false,
         }
     }
 }
@@ -233,6 +236,8 @@ pub struct GPEngine<R: Rng> {
     pub ops: Vec<crate::nodes::BinOpKind>,
     pub funcs: Vec<UnaryFn>,
     pub specials: Vec<f64>,
+    /// `prev` terminal enabled (grammar v3 recurrence).
+    pub recur: bool,
     pub rng: R,
     pub generation: u64,
     pub population: Vec<Node>,
@@ -271,8 +276,16 @@ impl<R: Rng> GPEngine<R> {
         let const_tokens: Vec<String> =
             cfg.allowed_consts.clone().unwrap_or_else(|| vec!["pi".to_string(), "e".to_string()]);
         let specials: Vec<f64> = const_tokens.iter().filter_map(|t| special_value(t)).collect();
-        let population =
-            initial_population(&mut rng, cfg.population, cfg.max_depth, &ops, &funcs, &specials);
+        let recur = cfg.recurrence;
+        let population = initial_population(
+            &mut rng,
+            cfg.population,
+            cfg.max_depth,
+            &ops,
+            &funcs,
+            &specials,
+            recur,
+        );
         let lin_pop: Vec<Arc<Lineage>> = population
             .iter()
             .map(|n| Arc::new(Lineage { generation: 0, text: n.to_text(), parents: Vec::new() }))
@@ -284,6 +297,7 @@ impl<R: Rng> GPEngine<R> {
             ops,
             funcs,
             specials,
+            recur,
             rng,
             generation: 0,
             population,
@@ -571,16 +585,30 @@ impl<R: Rng> GPEngine<R> {
         let immigrants = (cfg.population as f64 * cfg.random_immigrants) as usize;
         for _ in 0..immigrants {
             if elite.len() + offspring.len() < cfg.population {
-                let child =
-                    random_tree(&mut self.rng, 3, true, &self.ops, &self.funcs, &self.specials);
+                let child = random_tree(
+                    &mut self.rng,
+                    3,
+                    true,
+                    &self.ops,
+                    &self.funcs,
+                    &self.specials,
+                    self.recur,
+                );
                 let entry = self.fresh_lineage(child, Vec::new());
                 offspring.push(entry);
             }
         }
         while elite.len() + offspring.len() < cfg.population {
             if self.shock_now && self.rng.random() < cfg.shock_fraction {
-                let child =
-                    random_tree(&mut self.rng, 3, true, &self.ops, &self.funcs, &self.specials);
+                let child = random_tree(
+                    &mut self.rng,
+                    3,
+                    true,
+                    &self.ops,
+                    &self.funcs,
+                    &self.specials,
+                    self.recur,
+                );
                 let entry = self.fresh_lineage(child, Vec::new());
                 offspring.push(entry);
                 continue;
@@ -614,6 +642,7 @@ impl<R: Rng> GPEngine<R> {
                         &self.ops,
                         &self.funcs,
                         &self.specials,
+                        self.recur,
                     );
                 }
             } else {
@@ -625,6 +654,7 @@ impl<R: Rng> GPEngine<R> {
                         &self.ops,
                         &self.funcs,
                         &self.specials,
+                        self.recur,
                     );
                 }
                 if self.rng.random() < 0.05 {
@@ -964,6 +994,32 @@ mod tests {
     fn strip_elapsed(mut payload: Value) -> Value {
         payload.as_object_mut().unwrap().remove("elapsed_ms");
         payload
+    }
+
+    #[test]
+    fn recurrence_puzzle_is_solved_by_gp() {
+        // t4-recur-chain: prev^2 + 1 -> 2, 5, 26, 677, 458330.
+        let seq = vec![2.0, 5.0, 26.0, 677.0, 458_330.0];
+        let mut solved = 0;
+        for seed in 1..=9 {
+            let cfg = GPConfig {
+                population: 200,
+                max_generations: 60,
+                seed: Some(seed),
+                recurrence: true,
+                allowed_funcs: Some(vec![]),
+                allowed_consts: Some(vec![]),
+                ..GPConfig::default()
+            };
+            let mut eng = GPEngine::new(seq.clone(), cfg);
+            while !eng.done() {
+                eng.step();
+            }
+            if eng.solved {
+                solved += 1;
+            }
+        }
+        assert!(solved >= 1, "recurrence puzzle solved by {solved}/9 seeds");
     }
 
     #[test]

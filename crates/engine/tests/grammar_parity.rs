@@ -50,7 +50,7 @@ fn random_trees_and_simplify_match_python() {
         for (i, case) in set["trees"].as_array().unwrap().iter().enumerate() {
             let depth = case["depth"].as_u64().unwrap() as usize;
             let grow = case["method"].as_str().unwrap() == "grow";
-            let tree = random_tree(&mut rng, depth, grow, &op_set, &func_set, &specials);
+            let tree = random_tree(&mut rng, depth, grow, &op_set, &func_set, &specials, false);
             assert_eq!(tree, node(&case["tree"]), "{name}: tree {i} differs from Python");
             assert_eq!(tree.size(), case["size"].as_u64().unwrap() as usize);
             let simplified = simplify(&tree, &op_set);
@@ -79,21 +79,27 @@ fn mutators_match_python() {
         for case in set["trees"].as_array().unwrap() {
             let depth = case["depth"].as_u64().unwrap() as usize;
             let grow = case["method"].as_str().unwrap() == "grow";
-            let _ = random_tree(&mut rng, depth, grow, &op_set, &func_set, &specials);
+            let _ = random_tree(&mut rng, depth, grow, &op_set, &func_set, &specials, false);
         }
         for (i, case) in set["mutated"].as_array().unwrap().iter().enumerate() {
             let tree = node(&case["tree"]);
             let op = case["op"].as_str().unwrap();
             let out = match op {
                 "point_mutation" => point_mutation(&mut rng, &tree, &op_set, &func_set, &specials),
-                "subtree_mutation" => {
-                    subtree_mutation(&mut rng, &tree, MAX_INIT_DEPTH, &op_set, &func_set, &specials)
-                }
+                "subtree_mutation" => subtree_mutation(
+                    &mut rng,
+                    &tree,
+                    MAX_INIT_DEPTH,
+                    &op_set,
+                    &func_set,
+                    &specials,
+                    false,
+                ),
                 "shrink_mutation" => shrink_mutation(&mut rng, &tree, &specials),
                 other => panic!("unknown mutator {other}"),
             };
             assert_eq!(out, node(&case["out"]), "{name}: {op} {i} differs from Python");
-            let repaired = ensure_grammar(&out, &mut rng, &op_set, &func_set);
+            let repaired = ensure_grammar(&out, &mut rng, &op_set, &func_set, false);
             assert_eq!(
                 repaired,
                 node(&case["repaired"]),
@@ -112,7 +118,7 @@ fn initial_population_matches_python() {
         let func_set = funcs(set["funcs"].as_array().unwrap());
         let specials = floats(set["specials"].as_array().unwrap());
         let mut rng = PyRng::new(99);
-        let pop = initial_population(&mut rng, 20, 6, &op_set, &func_set, &specials);
+        let pop = initial_population(&mut rng, 20, 6, &op_set, &func_set, &specials, false);
         let expected: Vec<Node> = set["population"].as_array().unwrap().iter().map(node).collect();
         assert_eq!(pop, expected, "{name}: initial_population differs from Python");
     }
@@ -135,7 +141,7 @@ fn hundred_thousand_trees_keep_the_invariants() {
     let mut checked = 0usize;
     for (ops, funcs, specials) in &op_sets {
         for i in 0..50_000 {
-            let tree = random_tree(&mut rng, 2 + i % 6, i % 2 == 0, ops, funcs, specials);
+            let tree = random_tree(&mut rng, 2 + i % 6, i % 2 == 0, ops, funcs, specials, false);
             check_invariants(&tree, ops, funcs);
             checked += 1;
         }
@@ -173,6 +179,7 @@ fn check_invariants(node: &Node, ops: &[BinOpKind], funcs: &[UnaryFn]) {
             check_invariants(child, ops, funcs);
         }
         Node::Neg(child) => check_invariants(child, ops, funcs),
+        Node::Prev => panic!("prev appeared without recurrence"),
         Node::Const(_) | Node::Var => {}
     }
 }
@@ -191,7 +198,8 @@ fn bench_generation() {
     let mut rng = engine::grammar::StdRng::new(1);
     let start = std::time::Instant::now();
     for i in 0..trees {
-        let tree = random_tree(&mut rng, 2 + (i as usize) % 6, i % 2 == 0, &ops, &funcs, &specials);
+        let tree =
+            random_tree(&mut rng, 2 + (i as usize) % 6, i % 2 == 0, &ops, &funcs, &specials, false);
         std::hint::black_box(tree);
     }
     let elapsed = start.elapsed().as_secs_f64();

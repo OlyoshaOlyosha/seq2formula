@@ -371,7 +371,7 @@ pub fn calc_ref_size(text: &str) -> f64 {
             "sqrt" | "cbrt" | "fact" | "abs" | "sin" | "cos" | "tan" | "ln" | "!" | "%" | "mod" => {
                 size += 2.0;
             }
-            "+" | "-" | "*" | "/" | "^" | "n" | "pi" | "e" => size += 1.0,
+            "+" | "-" | "*" | "/" | "^" | "n" | "pi" | "e" | "prev" => size += 1.0,
             _ => {
                 if let Ok(num) = t.parse::<f64>() {
                     size +=
@@ -390,6 +390,7 @@ fn operator_counts(best: &[(String, Value)]) -> Vec<(String, u64)> {
         let Some(kind) = obj.get("t").and_then(Value::as_str) else { return };
         let (label, children): (&str, &[&str]) = match kind {
             "c" | "n" => return,
+            "p" => ("prev", &[]),
             "~" => ("neg", &["x"]),
             "f" => (obj.get("n").and_then(Value::as_str).unwrap_or("?"), &["x"]),
             "if" => ("if", &["c", "a", "b"]),

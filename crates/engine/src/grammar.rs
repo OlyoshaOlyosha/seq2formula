@@ -50,6 +50,10 @@ pub const SPECIAL_CONST_P: f64 = 0.12;
 pub const IF_NODE_P: f64 = 0.05;
 /// Chance a grow branch terminates early.
 const GROW_TERMINATE_P: f64 = 0.25;
+
+/// Chance a leaf is `prev` when recurrence is enabled. Kept low: the
+/// terminal is a whole extra dimension of the search.
+pub const PREV_P: f64 = 0.2;
 /// Chance the `^` form is n^k / k^n / (expr)^n.
 const POW_NK_P: f64 = 0.45;
 const POW_KN_P: f64 = 0.90;
@@ -352,6 +356,7 @@ fn wrap_func(name: UnaryFn, child: Node) -> Node {
 
 /// Random tree of depth at most `max_depth`; `full` builds op nodes to the
 /// limit, `grow` may terminate a branch early. A depth of 1 is a leaf.
+/// `recur` enables the `prev` terminal (the previous term's value).
 #[must_use]
 pub fn random_tree(
     rng: &mut impl Rng,
@@ -360,13 +365,17 @@ pub fn random_tree(
     ops: &[BinOpKind],
     funcs: &[UnaryFn],
     specials: &[f64],
+    recur: bool,
 ) -> Node {
     if max_depth <= 1 || (grow && rng.random() < GROW_TERMINATE_P) {
+        if recur && rng.random() < PREV_P {
+            return Node::Prev;
+        }
         return if rng.random() < 0.5 { Node::Var } else { rand_const(rng, specials) };
     }
     if !funcs.is_empty() && rng.random() < UNARY_NODE_P {
         let name = *rng.choice(funcs);
-        let child = random_tree(rng, max_depth - 1, grow, ops, funcs, specials);
+        let child = random_tree(rng, max_depth - 1, grow, ops, funcs, specials, recur);
         return wrap_func(name, child);
     }
     if if_enabled(ops) && max_depth >= 3 && rng.random() < IF_NODE_P {
@@ -374,31 +383,31 @@ pub fn random_tree(
             ops.iter().copied().filter(|op| CMP_OPS.contains(op)).collect();
         let cond = Node::binop(
             *rng.choice(&cmp_ops),
-            random_tree(rng, max_depth - 2, grow, ops, funcs, specials),
-            random_tree(rng, max_depth - 2, grow, ops, funcs, specials),
+            random_tree(rng, max_depth - 2, grow, ops, funcs, specials, recur),
+            random_tree(rng, max_depth - 2, grow, ops, funcs, specials, recur),
         );
-        let then = random_tree(rng, max_depth - 1, grow, ops, funcs, specials);
-        let otherwise = random_tree(rng, max_depth - 1, grow, ops, funcs, specials);
+        let then = random_tree(rng, max_depth - 1, grow, ops, funcs, specials, recur);
+        let otherwise = random_tree(rng, max_depth - 1, grow, ops, funcs, specials, recur);
         return Node::If(Box::new(cond), Box::new(then), Box::new(otherwise));
     }
     let op = *rng.choice(ops);
     if op == BinOpKind::Pow {
         let r = rng.random();
         if r < POW_NK_P {
-            let left = random_tree(rng, max_depth - 1, grow, ops, funcs, specials);
+            let left = random_tree(rng, max_depth - 1, grow, ops, funcs, specials, recur);
             return Node::binop(op, left, rand_exp(rng));
         }
         if r < POW_KN_P {
             // draw order matters: Python draws the base constant first
             let base = rand_base(rng);
-            let right = random_tree(rng, max_depth - 1, grow, ops, funcs, specials);
+            let right = random_tree(rng, max_depth - 1, grow, ops, funcs, specials, recur);
             return Node::binop(op, base, right);
         }
-        let left = random_tree(rng, max_depth - 1, grow, ops, funcs, specials);
+        let left = random_tree(rng, max_depth - 1, grow, ops, funcs, specials, recur);
         return Node::binop(op, left, Node::Var);
     }
-    let left = random_tree(rng, max_depth - 1, grow, ops, funcs, specials);
-    let right = random_tree(rng, max_depth - 1, grow, ops, funcs, specials);
+    let left = random_tree(rng, max_depth - 1, grow, ops, funcs, specials, recur);
+    let right = random_tree(rng, max_depth - 1, grow, ops, funcs, specials, recur);
     Node::binop(op, left, right)
 }
 
@@ -576,11 +585,12 @@ pub fn ensure_grammar(
     rng: &mut impl Rng,
     ops: &[BinOpKind],
     funcs: &[UnaryFn],
+    recur: bool,
 ) -> Node {
     match node {
         Node::BinOp(op, left, right) => {
-            let left = ensure_grammar(left, rng, ops, funcs);
-            let right = ensure_grammar(right, rng, ops, funcs);
+            let left = ensure_grammar(left, rng, ops, funcs, recur);
+            let right = ensure_grammar(right, rng, ops, funcs, recur);
             if *op == BinOpKind::Pow {
                 if !ops.contains(&BinOpKind::Pow) {
                     return Node::binop(*rng.choice(ops), left, right);
@@ -595,9 +605,9 @@ pub fn ensure_grammar(
             Node::binop(*op, left, right)
         }
         Node::If(cond, then, otherwise) => {
-            let cond = ensure_grammar(cond, rng, ops, funcs);
-            let then = ensure_grammar(then, rng, ops, funcs);
-            let otherwise = ensure_grammar(otherwise, rng, ops, funcs);
+            let cond = ensure_grammar(cond, rng, ops, funcs, recur);
+            let then = ensure_grammar(then, rng, ops, funcs, recur);
+            let otherwise = ensure_grammar(otherwise, rng, ops, funcs, recur);
             if !if_enabled(ops) {
                 return then;
             }
@@ -609,13 +619,15 @@ pub fn ensure_grammar(
             Node::If(Box::new(cond), Box::new(then), Box::new(otherwise))
         }
         Node::UnOp(name, child) => {
-            let child = ensure_grammar(child, rng, ops, funcs);
+            let child = ensure_grammar(child, rng, ops, funcs, recur);
             if !funcs.contains(name) {
                 return child;
             }
             Node::UnOp(*name, Box::new(child))
         }
-        Node::Neg(child) => Node::Neg(Box::new(ensure_grammar(child, rng, ops, funcs))),
+        Node::Neg(child) => Node::Neg(Box::new(ensure_grammar(child, rng, ops, funcs, recur))),
+        // A disabled feature is repaired, never kept.
+        Node::Prev if !recur => Node::Var,
         terminal => terminal.clone(),
     }
 }
@@ -630,12 +642,13 @@ pub fn initial_population(
     ops: &[BinOpKind],
     funcs: &[UnaryFn],
     specials: &[f64],
+    recur: bool,
 ) -> Vec<Node> {
     let depths: Vec<usize> = (2..=max_depth).collect();
     (0..pop_size)
         .map(|i| {
             let grow = i % 2 != 0;
-            random_tree(rng, depths[i % depths.len()], grow, ops, funcs, specials)
+            random_tree(rng, depths[i % depths.len()], grow, ops, funcs, specials, recur)
         })
         .collect()
 }
@@ -649,10 +662,11 @@ pub fn subtree_mutation(
     ops: &[BinOpKind],
     funcs: &[UnaryFn],
     specials: &[f64],
+    recur: bool,
 ) -> Node {
     let path = random_path(rng, tree);
     let budget = max_depth.saturating_sub(path.len()).max(1);
-    let replacement = random_tree(rng, budget.min(3), true, ops, funcs, specials);
+    let replacement = random_tree(rng, budget.min(3), true, ops, funcs, specials, recur);
     let spliced = replace_subtree(tree, &path, replacement);
     repair_splice(&spliced, &path, rng, ops)
 }
@@ -691,6 +705,8 @@ pub fn point_mutation(
         }
         // Swap the branches: the cheapest restructure of a fork.
         Node::If(cond, then, otherwise) => Node::If(cond, otherwise, then),
+        // prev is a terminal; drop it to n when mutated.
+        Node::Prev => Node::Var,
         Node::UnOp(_, child) => {
             if funcs.is_empty() {
                 *child
@@ -741,6 +757,7 @@ pub fn root_mutation(
     ops: &[BinOpKind],
     funcs: &[UnaryFn],
     specials: &[f64],
+    recur: bool,
 ) -> Node {
     if !funcs.is_empty() && rng.random() < 0.5 {
         return Node::UnOp(*rng.choice(funcs), Box::new(tree.clone()));
@@ -756,7 +773,7 @@ pub fn root_mutation(
         }
         return Node::binop(op, tree.clone(), Node::Var);
     }
-    let other = random_tree(rng, 2, true, ops, funcs, specials);
+    let other = random_tree(rng, 2, true, ops, funcs, specials, recur);
     if rng.random() < 0.5 {
         Node::binop(op, tree.clone(), other)
     } else {
@@ -787,7 +804,7 @@ mod tests {
         let mut rng = StdRng::new(1);
         let ops = ops_all();
         for i in 0..2000 {
-            let tree = random_tree(&mut rng, 2 + i % 5, i % 2 == 0, &ops, &[], &[]);
+            let tree = random_tree(&mut rng, 2 + i % 5, i % 2 == 0, &ops, &[], &[], false);
             check_pow(&tree);
         }
     }
@@ -811,9 +828,29 @@ mod tests {
     }
 
     #[test]
+    fn prev_is_drawn_only_with_recurrence() {
+        let mut rng = StdRng::new(7);
+        let mut seen = false;
+        for _ in 0..2000 {
+            let tree = random_tree(&mut rng, 4, true, &BINARY_OPS, &[], &[], true);
+            seen |= tree.contains_prev();
+        }
+        assert!(seen, "recurrence never drew prev");
+        let mut rng = StdRng::new(7);
+        for _ in 0..2000 {
+            let tree = random_tree(&mut rng, 4, true, &BINARY_OPS, &[], &[], false);
+            assert!(!tree.contains_prev());
+        }
+        // A disabled feature is repaired, not kept.
+        let with_prev = Node::binop(BinOpKind::Add, Node::Prev, Node::Var);
+        assert!(!ensure_grammar(&with_prev, &mut rng, &BINARY_OPS, &[], false).contains_prev());
+        assert!(ensure_grammar(&with_prev, &mut rng, &BINARY_OPS, &[], true).contains_prev());
+    }
+
+    #[test]
     fn random_path_finds_every_node() {
         // path -> subtree round trip for every node index
-        let tree = random_tree(&mut StdRng::new(3), 5, false, &BINARY_OPS, &[], &[]);
+        let tree = random_tree(&mut StdRng::new(3), 5, false, &BINARY_OPS, &[], &[], false);
         let mut rng = StdRng::new(5);
         for _ in 0..200 {
             let path = random_path(&mut rng, &tree);

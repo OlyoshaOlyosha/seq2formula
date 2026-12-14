@@ -113,6 +113,7 @@ function astToLatex(ast) {
     return ast.v < 0 ? `\\left(${s}\\right)` : s;
   }
   if (ast.t === "n") return "n";
+  if (ast.t === "p") return "\\mathrm{prev}";
   if (ast.t === "~") {
     const inner = astToLatex(ast.x);
     return "-" + (isSimple(inner) ? inner : `\\left(${inner}\\right)`);
@@ -2180,7 +2181,7 @@ const TOKEN_LABELS = {
   "+": "+", "-": "−", "*": "×", "/": "÷", "^": "xʸ", mod: "%",
   sqrt: "√", cbrt: "∛", fact: "!", abs: "|x|", floor: "⌊x⌋",
   sin: "sin", cos: "cos", tan: "tan", ln: "ln", pi: "π", e: "e",
-  if: "if", "<": "<", ">": ">",
+  if: "if", "<": "<", ">": ">", prev: "prev",
 };
 
 /* T4 puzzles are only solvable with the right grammar features on; when

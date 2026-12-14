@@ -1333,6 +1333,23 @@
         "*"
       ],
       "name_ru": "Числа Вудалла"
+    },
+    {
+      "id": "t4-recur-chain",
+      "tier": 4,
+      "name": "Chained squares",
+      "terms": [
+        2,
+        5,
+        26,
+        677,
+        458330
+      ],
+      "reference": "prev^2 + 1",
+      "requires": [
+        "prev"
+      ],
+      "name_ru": "Цепочка квадратов"
     }
   ]
 }

@@ -180,12 +180,14 @@ fn binop(op: BinOpKind, left: f64, right: f64) -> EvalResult {
 }
 
 /// Recursive evaluation, mirroring Python's `_eval`: no guards here.
-fn eval(node: &Node, n: f64) -> EvalResult {
+/// `prev` is the previous term's value; it matters only for `Prev`.
+fn eval(node: &Node, n: f64, prev: f64) -> EvalResult {
     match node {
         Node::Const(value) => Some(*value),
         Node::Var => Some(n),
-        Node::Neg(child) => eval(child, n).map(|v| -v),
-        Node::UnOp(f, child) => unary(*f, eval(child, n)?),
+        Node::Prev => Some(prev),
+        Node::Neg(child) => eval(child, n, prev).map(|v| -v),
+        Node::UnOp(f, child) => unary(*f, eval(child, n, prev)?),
         // NaN cond compares != 0 as true and takes the then branch -
         // garbage in, garbage out; the BIG guard on the result is the
         // real filter.
@@ -194,17 +196,32 @@ fn eval(node: &Node, n: f64) -> EvalResult {
             // branch; keep that exact semantics (a float_cmp lint is
             // silenced on purpose).
             #[allow(clippy::float_cmp)]
-            let take_then = eval(cond, n)? != 0.0;
-            if take_then { eval(then, n) } else { eval(otherwise, n) }
+            let take_then = eval(cond, n, prev)? != 0.0;
+            if take_then { eval(then, n, prev) } else { eval(otherwise, n, prev) }
         }
-        Node::BinOp(op, left, right) => binop(*op, eval(left, n)?, eval(right, n)?),
+        Node::BinOp(op, left, right) => binop(*op, eval(left, n, prev)?, eval(right, n, prev)?),
     }
+}
+
+/// One term of a recurrence chain: term(n) with term(0) = 1 (the
+/// multiplicative identity seeds `prev`), each term feeding the next.
+/// `prev` is defined per integer term; a fractional `n` truncates
+/// (shortcut: terms are only ever requested at integers).
+fn eval_recurrent(node: &Node, n: f64) -> EvalResult {
+    let mut prev = 1.0;
+    let mut term = 1.0;
+    for i in 1..=n.max(0.0) as u64 {
+        term = eval(node, i as f64, prev)?;
+        prev = term;
+    }
+    Some(term)
 }
 
 /// Evaluate one formula at `n`; `inf` marks an invalid value.
 #[must_use]
 pub fn evaluate(node: &Node, n: f64) -> f64 {
-    match eval(node, n) {
+    let value = if node.contains_prev() { eval_recurrent(node, n) } else { eval(node, n, 0.0) };
+    match value {
         // Not finite or beyond BIG counts as overflow.
         Some(v) if v.is_finite() && v.abs() <= BIG => v,
         _ => f64::INFINITY,
@@ -215,9 +232,23 @@ pub fn evaluate(node: &Node, n: f64) -> f64 {
 /// anywhere - the caller treats `None` as an invalid formula.
 #[must_use]
 pub fn evaluate_all(node: &Node, length: usize) -> Option<Vec<f64>> {
+    if node.contains_prev() {
+        // A recurrence is sequential: each term depends on the previous.
+        let mut prev = 1.0;
+        let mut values = Vec::with_capacity(length);
+        for i in 1..=length {
+            let v = eval(node, i as f64, prev)?;
+            if !v.is_finite() || v.abs() > BIG {
+                return None;
+            }
+            prev = v;
+            values.push(v);
+        }
+        return Some(values);
+    }
     let mut values = Vec::with_capacity(length);
     for i in 1..=length {
-        let v = eval(node, i as f64)?;
+        let v = eval(node, i as f64, 0.0)?;
         if !v.is_finite() || v.abs() > BIG {
             return None;
         }
@@ -290,6 +321,28 @@ mod tests {
     fn evaluate_all_ok() {
         let tree = Node::binop(BinOpKind::Mul, c(2.0), Node::Var);
         assert_eq!(evaluate_all(&tree, 3), Some(vec![2.0, 4.0, 6.0]));
+    }
+
+    #[test]
+    fn prev_chains_terms() {
+        // prev * n is the factorial chain (term 0 = 1).
+        let factn = Node::binop(BinOpKind::Mul, Node::Prev, Node::Var);
+        assert_eq!(evaluate_all(&factn, 5), Some(vec![1.0, 2.0, 6.0, 24.0, 120.0]));
+        // prev^2 + 1 from prev(1) = 1: 2, 5, 26, 677, 458330.
+        let chain =
+            Node::binop(BinOpKind::Add, Node::binop(BinOpKind::Pow, Node::Prev, c(2.0)), c(1.0));
+        assert_eq!(evaluate_all(&chain, 5), Some(vec![2.0, 5.0, 26.0, 677.0, 458_330.0]));
+        assert_eq!(evaluate(&chain, 4.0), 677.0);
+        // prev alone is constant 1 - it must not loop forever.
+        assert_eq!(evaluate_all(&Node::Prev, 3), Some(vec![1.0, 1.0, 1.0]));
+    }
+
+    #[test]
+    fn prev_overflow_is_invalid() {
+        // prev^2 + 1 explodes past BIG after ten terms.
+        let chain =
+            Node::binop(BinOpKind::Add, Node::binop(BinOpKind::Pow, Node::Prev, c(2.0)), c(1.0));
+        assert_eq!(evaluate_all(&chain, 10), None);
     }
 
     #[test]
