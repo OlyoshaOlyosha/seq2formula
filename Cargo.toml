@@ -26,6 +26,8 @@ rayon = "1"
 # Portable C math (sin/cos/tan): identical results on every platform,
 # unlike std, which uses the platform libm.
 libm = "0.2"
+# NumPy-compatible PCG64 + SeedSequence (production neuro RNG).
+pcg64-np = "0.1"
 # Web server (stage 7):
 axum = "0.8"
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "net", "fs", "time", "sync"] }

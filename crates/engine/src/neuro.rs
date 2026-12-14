@@ -370,7 +370,7 @@ pub struct NeuroEngine<R: Rng = StdRng> {
     pub cfg: NeuroConfig,
     rng: R,
     /// Second, independent stream for the policy init and the weight shocks.
-    nprng: StdRng,
+    nprng: NpRng,
     pub consts: Vec<f64>,
     pub funcs: Vec<UnaryFn>,
     pub terminal_tokens: Vec<String>,
@@ -406,7 +406,7 @@ pub struct NeuroEngine<R: Rng = StdRng> {
 impl<R: Rng> NeuroEngine<R> {
     /// Build an engine with the given random sources.
     #[must_use]
-    pub fn with_rng(seq: &[f64], cfg: NeuroConfig, rng: R, mut nprng: StdRng) -> Self {
+    pub fn with_rng(seq: &[f64], cfg: NeuroConfig, rng: R, mut nprng: NpRng) -> Self {
         let consts: Vec<f64> = {
             let mut seen = HashSet::new();
             cfg.allowed_consts.iter().copied().filter(|c| seen.insert(c.to_bits())).collect()
@@ -1238,6 +1238,76 @@ impl NeuroEngine<StdRng> {
     #[must_use]
     pub fn new(seq: &[f64], cfg: NeuroConfig) -> Self {
         let seed = cfg.seed;
-        Self::with_rng(seq, cfg, StdRng::new(seed), StdRng::new(seed.wrapping_add(1)))
+        Self::with_rng(seq, cfg, StdRng::new(seed), NpRng::new(seed.wrapping_add(1)))
+    }
+}
+
+/// NumPy-compatible PCG64 stream (`np.random.default_rng(seed)`).
+///
+/// Wraps `pcg64_np` (`SeedSequence` + `PCG64` `XSL-RR`) instead of hand-rolling
+/// the generator. `random` matches numpy's doubles bit for bit; `gauss`
+/// stays `Box-Muller` - numpy's ziggurat is not ported, so normal draws
+/// differ from numpy while the underlying stream does not.
+pub struct NpRng {
+    inner: pcg64_np::Pcg64,
+}
+
+impl NpRng {
+    /// The `default_rng(seed)` stream.
+    #[must_use]
+    pub fn new(seed: u64) -> Self {
+        Self { inner: pcg64_np::numpy_pcg64_from_seed(seed) }
+    }
+}
+
+impl Rng for NpRng {
+    fn random(&mut self) -> f64 {
+        self.inner.gen_f64()
+    }
+
+    fn randbelow(&mut self, n: usize) -> usize {
+        // numpy's bounded_uint64: Lemire's multiply-shift with rejection.
+        let n = n as u64;
+        let mut m = u128::from(self.inner.next_u64()) * u128::from(n);
+        let mut leftover = m as u64;
+        if leftover < n {
+            let threshold = n.wrapping_neg() % n;
+            while leftover < threshold {
+                m = u128::from(self.inner.next_u64()) * u128::from(n);
+                leftover = m as u64;
+            }
+        }
+        (m >> 64) as usize
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // Expected values come from numpy 2.5.4:
+    //   np.random.default_rng(seed).random()
+    //   np.random.default_rng(seed).bit_generator.random_raw()
+    #[test]
+    #[allow(clippy::unreadable_literal)]
+    fn np_rng_matches_numpy_stream() {
+        let mut rng = NpRng::new(42);
+        assert_eq!(rng.random(), 0.7739560485559633);
+        assert_eq!(rng.random(), 0.4388784397520523);
+        assert_eq!(rng.random(), 0.8585979199113825);
+        assert_eq!(NpRng::new(0).random(), 0.6369616873214543);
+        assert_eq!(NpRng::new(1).random(), 0.5118216247002567);
+        assert_eq!(NpRng::new(123).random(), 0.6823518632481435);
+
+        // The raw 64-bit stream, not just the 53-bit doubles.
+        for (seed, raw) in [
+            (0, 11749869230777074271),
+            (1, 9441442522235856127),
+            (7, 11530976094092348043),
+            (42, 14276969152011380360),
+            (123, 12587170189557361101),
+        ] {
+            assert_eq!(NpRng::new(seed).inner.next_u64(), raw, "seed {seed}");
+        }
     }
 }

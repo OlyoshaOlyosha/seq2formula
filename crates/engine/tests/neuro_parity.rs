@@ -5,8 +5,8 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unreadable_literal)]
 
-use engine::grammar::{PyRng, StdRng};
-use engine::neuro::{MASK_CMP, MASK_NORMAL, MASK_POW, NeuroConfig, NeuroEngine};
+use engine::grammar::PyRng;
+use engine::neuro::{MASK_CMP, MASK_NORMAL, MASK_POW, NeuroConfig, NeuroEngine, NpRng};
 use serde_json::Value;
 
 fn fixture() -> Value {
@@ -31,7 +31,7 @@ fn params(block: &Value) -> Vec<(String, Vec<f64>)> {
 fn engine_for(terms: &[f64], block: &Value) -> NeuroEngine<PyRng> {
     let cfg = NeuroConfig { seed: 1, ..NeuroConfig::default() };
     // Streams only matter until the weights are loaded from the fixture.
-    let mut eng = NeuroEngine::with_rng(terms, cfg, PyRng::new(1), StdRng::new(2));
+    let mut eng = NeuroEngine::with_rng(terms, cfg, PyRng::new(1), NpRng::new(2));
     let loaded: Vec<(&str, Vec<f64>)> = params(block)
         .into_iter()
         .map(|(n, d)| (Box::leak(n.into_boxed_str()) as &str, d))

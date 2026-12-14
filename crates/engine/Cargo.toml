@@ -12,6 +12,7 @@ serde = { workspace = true }
 serde_json = { workspace = true }
 rayon = { workspace = true }
 libm = { workspace = true }
+pcg64-np = { workspace = true }
 
 [dev-dependencies]
 

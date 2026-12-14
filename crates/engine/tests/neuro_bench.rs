@@ -1,8 +1,9 @@
 //! Bench and cross-check of the neuro engine against the Python baseline
 //! (9 seeds x 200 generations: T1 71/81 solved, T2 108/117).
 //!
-//! The streams differ from Python's (numpy's PCG64 is not ported), so the
-//! comparison is solve rate, not trajectory.
+//! The second stream is numpy-compatible PCG64, but normal draws use
+//! Box-Muller (numpy's ziggurat is not ported), so the comparison is solve
+//! rate, not trajectory.
 //!
 //! `cargo test -p engine --release --test neuro_bench -- --ignored --nocapture`
 
@@ -11,7 +12,7 @@
 use std::time::Instant;
 
 use engine::grammar::StdRng;
-use engine::neuro::{NeuroConfig, NeuroEngine};
+use engine::neuro::{NeuroConfig, NeuroEngine, NpRng};
 
 const TIER1: [[f64; 10]; 9] = [
     [1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0, 10.0],
@@ -69,7 +70,7 @@ fn count_solved<const N: usize, const C: usize>(
                 &seq,
                 cfg,
                 StdRng::new(seed),
-                StdRng::new(seed.wrapping_add(1)),
+                NpRng::new(seed.wrapping_add(1)),
             );
             for _ in 0..gens {
                 eng.step();

@@ -167,6 +167,7 @@ name = "engine"
 version = "0.1.0"
 dependencies = [
  "libm",
+ "pcg64-np",
  "rayon",
  "serde",
  "serde_json",
@@ -381,6 +382,12 @@ dependencies = [
  "wasi",
  "windows-sys",
 ]
+
+[[package]]
+name = "pcg64-np"
+version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "cbbf92741142ffc0598b0f768404b501667eb39df660ea3297cfd60bd8c4fc90"
 
 [[package]]
 name = "percent-encoding"
