@@ -101,6 +101,9 @@ pub struct NeuroConfig {
     pub memetic_tries: usize,
     pub progressive: bool,
     pub widen_window: u64,
+    /// Allow a compound constant expression on the constant side of `^`
+    /// (the `(expr)^k` option). Off by default.
+    pub expr_base: bool,
 }
 
 impl Default for NeuroConfig {
@@ -129,6 +132,7 @@ impl Default for NeuroConfig {
             memetic_tries: 16,
             progressive: true,
             widen_window: WIDEN_WINDOW,
+            expr_base: false,
         }
     }
 }
@@ -558,6 +562,21 @@ impl<R: Rng> NeuroEngine<R> {
             for i in &self.exp_ids {
                 mask[*i] = 1.0;
             }
+            // (expr)^k: the constant side may be a small constant
+            // expression, built from the enabled ops and sqrt.
+            if self.cfg.expr_base && budget >= 2 {
+                for op in &self.op_tokens {
+                    if matches!(
+                        op,
+                        BinOpKind::Add | BinOpKind::Sub | BinOpKind::Mul | BinOpKind::Div
+                    ) {
+                        mask[self.tok_id[&op_token(*op)]] = 1.0;
+                    }
+                }
+                if self.funcs.contains(&UnaryFn::Sqrt) {
+                    mask[self.tok_id[UnaryFn::Sqrt.as_str()]] = 1.0;
+                }
+            }
         } else if mode == MASK_CMP {
             for op in ["<", ">"] {
                 if let Some(id) = self.tok_id.get(op) {
@@ -667,7 +686,7 @@ impl<R: Rng> NeuroEngine<R> {
         if tok == POW_NK || tok == POW_KN {
             // constant side first: one const-only decision, then the one slot
             let cid = self.sample(budget - 1, SLOT_POW, aid, trace);
-            let const_node = Node::Const(self.vocab[cid][1..].parse::<f64>().unwrap_or(0.0));
+            let const_node = self.rollout_const(budget - 1, trace, cid);
             let sub = self.rollout_slot(budget - 1, SLOT_RIGHT, trace, cid);
             return if tok == POW_NK {
                 Node::binop(BinOpKind::Pow, sub, const_node)
@@ -686,6 +705,29 @@ impl<R: Rng> NeuroEngine<R> {
         let left = self.rollout_slot(budget - 1, SLOT_LEFT, trace, aid);
         let right = self.rollout_slot(budget - 1, SLOT_RIGHT, trace, aid);
         Node::binop(kind, left, right)
+    }
+
+    /// Fill the constant side of a `^` form from an already-drawn token.
+    /// With the `(expr)^k` option off this is always a single constant
+    /// token; on, it may be a small constant expression such as `1+sqrt(2)`.
+    fn rollout_const(&mut self, budget: usize, trace: &mut Trace, id: usize) -> Node {
+        let tok = self.vocab[id].clone();
+        if let Some(rest) = tok.strip_prefix('c') {
+            return Node::Const(rest.parse::<f64>().unwrap_or(0.0));
+        }
+        if self.funcs.iter().any(|f| f.as_str() == tok) {
+            let f = self.funcs.iter().copied().find(|f| f.as_str() == tok).unwrap_or(UnaryFn::Abs);
+            let child = self.sample(budget - 1, SLOT_POW, id, trace);
+            return Node::UnOp(f, Box::new(self.rollout_const(budget - 1, trace, child)));
+        }
+        let kind = op_kind(&tok);
+        let left = self.sample(budget - 1, SLOT_POW, id, trace);
+        let right = self.sample(budget - 1, SLOT_POW, id, trace);
+        Node::binop(
+            kind,
+            self.rollout_const(budget - 1, trace, left),
+            self.rollout_const(budget - 1, trace, right),
+        )
     }
 
     /// One policy decision: sample from the masked, epsilon-soft
@@ -1312,5 +1354,67 @@ mod tests {
         ] {
             assert_eq!(NpRng::new(seed).inner.next_u64(), raw, "seed {seed}");
         }
+    }
+
+    #[test]
+    fn pow_slot_allows_a_constant_expression_only_with_the_option() {
+        fn walk(node: &Node, compound: &mut usize) {
+            match node {
+                Node::BinOp(BinOpKind::Pow, left, right) => {
+                    for side in [left, right] {
+                        if side.is_const_expr() && !matches!(**side, Node::Const(_)) {
+                            *compound += 1;
+                        }
+                        walk(side, compound);
+                    }
+                }
+                Node::BinOp(_, left, right) => {
+                    walk(left, compound);
+                    walk(right, compound);
+                }
+                Node::If(c, t, o) => {
+                    walk(c, compound);
+                    walk(t, compound);
+                    walk(o, compound);
+                }
+                Node::Neg(c) | Node::UnOp(_, c) => walk(c, compound),
+                _ => {}
+            }
+        }
+        let seq = [1.0, 2.0, 4.0, 8.0];
+        let mut off = NeuroEngine::with_rng(
+            &seq,
+            NeuroConfig { seed: 1, ..NeuroConfig::default() },
+            StdRng::new(1),
+            NpRng::new(1),
+        );
+        let mask = off.legal_mask(4, MASK_POW, STAGE_BASE);
+        let allowed: Vec<usize> = (0..mask.len()).filter(|&i| mask[i] > 0.5).collect();
+        let mut exp_ids = off.exp_ids.clone();
+        exp_ids.sort_unstable();
+        assert_eq!(allowed, exp_ids, "off: only plain constant tokens");
+
+        let mut on = NeuroEngine::with_rng(
+            &seq,
+            NeuroConfig { seed: 1, expr_base: true, ..NeuroConfig::default() },
+            StdRng::new(1),
+            NpRng::new(1),
+        );
+        let mask = on.legal_mask(4, MASK_POW, STAGE_BASE);
+        for op in ["+", "-", "*", "/"] {
+            assert!(mask[on.tok_id[op]] > 0.5, "on: {op} is a legal constant-side token");
+        }
+        // No room to expand an operator: terminals only.
+        let tight = on.legal_mask(1, MASK_POW, STAGE_BASE);
+        assert!(tight[on.tok_id["+"]] < 0.5);
+
+        // The rollout really builds compound constant sides.
+        let mut compound = 0;
+        for _ in 0..30 {
+            let mut trace = Vec::new();
+            let tree = on.rollout_slot(on.cfg.max_depth, SLOT_ROOT, &mut trace, 0);
+            walk(&tree, &mut compound);
+        }
+        assert!(compound > 0, "the option never rolled out a compound constant side");
     }
 }

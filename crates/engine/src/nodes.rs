@@ -188,6 +188,22 @@ impl Node {
         }
     }
 
+    /// Whether the tree is a constant expression: no variable and no
+    /// previous term. Used by the `(expr)^k` option to count a compound
+    /// constant as the constant side of `^`.
+    #[must_use]
+    pub fn is_const_expr(&self) -> bool {
+        match self {
+            Self::Const(_) => true,
+            Self::Var | Self::Prev => false,
+            Self::Neg(child) | Self::UnOp(_, child) => child.is_const_expr(),
+            Self::BinOp(_, left, right) => left.is_const_expr() && right.is_const_expr(),
+            Self::If(cond, then, otherwise) => {
+                cond.is_const_expr() && then.is_const_expr() && otherwise.is_const_expr()
+            }
+        }
+    }
+
     /// Complexity of a tree: basic arithmetic is cheap, exotic ops and
     /// large constants are expensive. Used for parsimony so the search
     /// prefers `2*n+1` over `(n mod 4)!` or `1000*n/500` even when both

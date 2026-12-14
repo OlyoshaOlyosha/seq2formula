@@ -78,6 +78,8 @@ pub struct GPConfig {
     pub random_immigrants: f64,
     /// Enable the `prev` terminal (grammar v3 recurrence). Off by default.
     pub recurrence: bool,
+    /// Allow a compound constant side on `^` (`(expr)^k`). Off by default.
+    pub expr_base: bool,
 }
 
 impl Default for GPConfig {
@@ -104,6 +106,7 @@ impl Default for GPConfig {
             stagnation_factor: STAGNATION_FACTOR,
             random_immigrants: 0.02,
             recurrence: false,
+            expr_base: false,
         }
     }
 }
@@ -230,6 +233,8 @@ pub fn py_round(value: f64, digits: usize) -> f64 {
 }
 
 /// The GP search over one sequence.
+// Two feature flags (`recur`, `expr_base`) plus run state is fine.
+#[allow(clippy::struct_excessive_bools)]
 pub struct GPEngine<R: Rng> {
     pub seq: Vec<f64>,
     pub cfg: GPConfig,
@@ -238,6 +243,8 @@ pub struct GPEngine<R: Rng> {
     pub specials: Vec<f64>,
     /// `prev` terminal enabled (grammar v3 recurrence).
     pub recur: bool,
+    /// Compound constant side on `^` allowed (`(expr)^k`).
+    pub expr_base: bool,
     pub rng: R,
     pub generation: u64,
     pub population: Vec<Node>,
@@ -277,6 +284,7 @@ impl<R: Rng> GPEngine<R> {
             cfg.allowed_consts.clone().unwrap_or_else(|| vec!["pi".to_string(), "e".to_string()]);
         let specials: Vec<f64> = const_tokens.iter().filter_map(|t| special_value(t)).collect();
         let recur = cfg.recurrence;
+        let expr_base = cfg.expr_base;
         let population = initial_population(
             &mut rng,
             cfg.population,
@@ -285,6 +293,7 @@ impl<R: Rng> GPEngine<R> {
             &funcs,
             &specials,
             recur,
+            expr_base,
         );
         let lin_pop: Vec<Arc<Lineage>> = population
             .iter()
@@ -298,6 +307,7 @@ impl<R: Rng> GPEngine<R> {
             funcs,
             specials,
             recur,
+            expr_base,
             rng,
             generation: 0,
             population,
@@ -593,6 +603,7 @@ impl<R: Rng> GPEngine<R> {
                     &self.funcs,
                     &self.specials,
                     self.recur,
+                    self.expr_base,
                 );
                 let entry = self.fresh_lineage(child, Vec::new());
                 offspring.push(entry);
@@ -608,6 +619,7 @@ impl<R: Rng> GPEngine<R> {
                     &self.funcs,
                     &self.specials,
                     self.recur,
+                    self.expr_base,
                 );
                 let entry = self.fresh_lineage(child, Vec::new());
                 offspring.push(entry);
@@ -643,6 +655,7 @@ impl<R: Rng> GPEngine<R> {
                         &self.funcs,
                         &self.specials,
                         self.recur,
+                        self.expr_base,
                     );
                 }
             } else {
@@ -655,6 +668,7 @@ impl<R: Rng> GPEngine<R> {
                         &self.funcs,
                         &self.specials,
                         self.recur,
+                        self.expr_base,
                     );
                 }
                 if self.rng.random() < 0.05 {

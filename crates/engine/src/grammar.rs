@@ -57,6 +57,9 @@ pub const PREV_P: f64 = 0.2;
 /// Chance the `^` form is n^k / k^n / (expr)^n.
 const POW_NK_P: f64 = 0.45;
 const POW_KN_P: f64 = 0.90;
+/// Chance, with the `(expr)^k` option on, that a `^` node uses a compound
+/// constant side instead of the plain forms.
+pub const POW_EXPR_BASE_P: f64 = 0.25;
 
 /// The random source the grammar draws from.
 pub trait Rng {
@@ -311,6 +314,64 @@ pub fn pow_legal(left: &Node, right: &Node) -> bool {
     matches!(left, Node::Const(_)) || matches!(right, Node::Const(_) | Node::Var)
 }
 
+/// `^` legality with the `(expr)^k` option: when `expr_base` is on, a
+/// compound constant expression counts as the constant side, so
+/// `(n+1)^(2+1)` and `(1+sqrt(2))^n` are legal. Two non-constant sides
+/// are still banned.
+#[must_use]
+pub fn pow_legal_opt(left: &Node, right: &Node, expr_base: bool) -> bool {
+    if !expr_base {
+        return pow_legal(left, right);
+    }
+    matches!(right, Node::Var) || left.is_const_expr() || right.is_const_expr()
+}
+
+/// A small constant expression such as `1+sqrt(2)` or `(1+sqrt(5))/2`,
+/// built only from enabled operators and functions.
+fn const_expr(
+    rng: &mut impl Rng,
+    depth: usize,
+    ops: &[BinOpKind],
+    funcs: &[UnaryFn],
+    specials: &[f64],
+) -> Node {
+    if depth == 0 {
+        return rand_const(rng, specials);
+    }
+    let mut arms: Vec<u8> = vec![0, 0]; // bias toward a plain constant
+    if funcs.contains(&UnaryFn::Sqrt) {
+        arms.push(1);
+    }
+    if ops.contains(&BinOpKind::Add) {
+        arms.push(2);
+    }
+    if ops.contains(&BinOpKind::Div) {
+        arms.push(3);
+    }
+    if ops.contains(&BinOpKind::Mul) {
+        arms.push(4);
+    }
+    match *rng.choice(&arms) {
+        1 => Node::UnOp(UnaryFn::Sqrt, Box::new(const_expr(rng, depth - 1, ops, funcs, specials))),
+        2 => Node::binop(
+            BinOpKind::Add,
+            Node::Const(1.0),
+            const_expr(rng, depth - 1, ops, funcs, specials),
+        ),
+        3 => Node::binop(
+            BinOpKind::Div,
+            const_expr(rng, depth - 1, ops, funcs, specials),
+            Node::Const(2.0),
+        ),
+        4 => Node::binop(
+            BinOpKind::Mul,
+            const_expr(rng, depth - 1, ops, funcs, specials),
+            Node::Const(0.5),
+        ),
+        _ => rand_const(rng, specials),
+    }
+}
+
 /// A constant from the terminal pool: specials, large, halves, small ints.
 #[must_use]
 pub fn rand_const(rng: &mut impl Rng, specials: &[f64]) -> Node {
@@ -356,7 +417,9 @@ fn wrap_func(name: UnaryFn, child: Node) -> Node {
 
 /// Random tree of depth at most `max_depth`; `full` builds op nodes to the
 /// limit, `grow` may terminate a branch early. A depth of 1 is a leaf.
-/// `recur` enables the `prev` terminal (the previous term's value).
+/// `recur` enables the `prev` terminal (the previous term's value);
+/// `expr_base` lets a `^` node put a compound constant expression on one
+/// side (`(expr)^k`).
 #[must_use]
 pub fn random_tree(
     rng: &mut impl Rng,
@@ -366,6 +429,7 @@ pub fn random_tree(
     funcs: &[UnaryFn],
     specials: &[f64],
     recur: bool,
+    expr_base: bool,
 ) -> Node {
     if max_depth <= 1 || (grow && rng.random() < GROW_TERMINATE_P) {
         if recur && rng.random() < PREV_P {
@@ -375,7 +439,7 @@ pub fn random_tree(
     }
     if !funcs.is_empty() && rng.random() < UNARY_NODE_P {
         let name = *rng.choice(funcs);
-        let child = random_tree(rng, max_depth - 1, grow, ops, funcs, specials, recur);
+        let child = random_tree(rng, max_depth - 1, grow, ops, funcs, specials, recur, expr_base);
         return wrap_func(name, child);
     }
     if if_enabled(ops) && max_depth >= 3 && rng.random() < IF_NODE_P {
@@ -383,31 +447,50 @@ pub fn random_tree(
             ops.iter().copied().filter(|op| CMP_OPS.contains(op)).collect();
         let cond = Node::binop(
             *rng.choice(&cmp_ops),
-            random_tree(rng, max_depth - 2, grow, ops, funcs, specials, recur),
-            random_tree(rng, max_depth - 2, grow, ops, funcs, specials, recur),
+            random_tree(rng, max_depth - 2, grow, ops, funcs, specials, recur, expr_base),
+            random_tree(rng, max_depth - 2, grow, ops, funcs, specials, recur, expr_base),
         );
-        let then = random_tree(rng, max_depth - 1, grow, ops, funcs, specials, recur);
-        let otherwise = random_tree(rng, max_depth - 1, grow, ops, funcs, specials, recur);
+        let then = random_tree(rng, max_depth - 1, grow, ops, funcs, specials, recur, expr_base);
+        let otherwise =
+            random_tree(rng, max_depth - 1, grow, ops, funcs, specials, recur, expr_base);
         return Node::If(Box::new(cond), Box::new(then), Box::new(otherwise));
     }
     let op = *rng.choice(ops);
     if op == BinOpKind::Pow {
+        // The (expr)^k option only enriches the constant side of the
+        // existing three shapes; it never replaces an arm.
+        let want_compound = expr_base && rng.random() < POW_EXPR_BASE_P;
         let r = rng.random();
         if r < POW_NK_P {
-            let left = random_tree(rng, max_depth - 1, grow, ops, funcs, specials, recur);
-            return Node::binop(op, left, rand_exp(rng));
+            let left =
+                random_tree(rng, max_depth - 1, grow, ops, funcs, specials, recur, expr_base);
+            let exponent = if want_compound {
+                const_expr(rng, 2, ops, funcs, specials)
+            } else {
+                rand_exp(rng)
+            };
+            return Node::binop(op, left, exponent);
         }
         if r < POW_KN_P {
             // draw order matters: Python draws the base constant first
-            let base = rand_base(rng);
-            let right = random_tree(rng, max_depth - 1, grow, ops, funcs, specials, recur);
+            let base = if want_compound {
+                const_expr(rng, 2, ops, funcs, specials)
+            } else {
+                rand_base(rng)
+            };
+            let right =
+                random_tree(rng, max_depth - 1, grow, ops, funcs, specials, recur, expr_base);
             return Node::binop(op, base, right);
         }
-        let left = random_tree(rng, max_depth - 1, grow, ops, funcs, specials, recur);
+        let left = if want_compound {
+            const_expr(rng, 2, ops, funcs, specials)
+        } else {
+            random_tree(rng, max_depth - 1, grow, ops, funcs, specials, recur, expr_base)
+        };
         return Node::binop(op, left, Node::Var);
     }
-    let left = random_tree(rng, max_depth - 1, grow, ops, funcs, specials, recur);
-    let right = random_tree(rng, max_depth - 1, grow, ops, funcs, specials, recur);
+    let left = random_tree(rng, max_depth - 1, grow, ops, funcs, specials, recur, expr_base);
+    let right = random_tree(rng, max_depth - 1, grow, ops, funcs, specials, recur, expr_base);
     Node::binop(op, left, right)
 }
 
@@ -527,8 +610,15 @@ pub fn random_path(rng: &mut impl Rng, node: &Node) -> Vec<usize> {
 /// lost its constant child gets a new constant exponent (or a new operator
 /// when `^` is disabled), and a fork's condition is normalized to a
 /// comparison.
+/// Post-splice repair of `^`: an illegal power is rewritten to n^k.
 #[must_use]
-pub fn repair_splice(node: &Node, path: &[usize], rng: &mut impl Rng, ops: &[BinOpKind]) -> Node {
+pub fn repair_splice(
+    node: &Node,
+    path: &[usize],
+    rng: &mut impl Rng,
+    ops: &[BinOpKind],
+    expr_base: bool,
+) -> Node {
     if path.is_empty() {
         return node.clone(); // the graft point: valid by construction
     }
@@ -537,27 +627,33 @@ pub fn repair_splice(node: &Node, path: &[usize], rng: &mut impl Rng, ops: &[Bin
     match node {
         Node::BinOp(op, left, right) => {
             let (left, right) = if step == 0 {
-                (repair_splice(left, rest, rng, ops), (**right).clone())
+                (repair_splice(left, rest, rng, ops, expr_base), (**right).clone())
             } else {
-                ((**left).clone(), repair_splice(right, rest, rng, ops))
+                ((**left).clone(), repair_splice(right, rest, rng, ops, expr_base))
             };
             if *op == BinOpKind::Pow {
                 if !ops.contains(&BinOpKind::Pow) {
                     return Node::binop(*rng.choice(ops), left, right);
                 }
-                if !pow_legal(&left, &right) {
+                if !pow_legal_opt(&left, &right, expr_base) {
                     return Node::binop(*op, left, rand_exp(rng));
                 }
             }
             Node::binop(*op, left, right)
         }
         Node::If(cond, then, otherwise) => {
-            let cond =
-                if step == 0 { repair_splice(cond, rest, rng, ops) } else { (**cond).clone() };
-            let then =
-                if step == 1 { repair_splice(then, rest, rng, ops) } else { (**then).clone() };
+            let cond = if step == 0 {
+                repair_splice(cond, rest, rng, ops, expr_base)
+            } else {
+                (**cond).clone()
+            };
+            let then = if step == 1 {
+                repair_splice(then, rest, rng, ops, expr_base)
+            } else {
+                (**then).clone()
+            };
             let otherwise = if step == 2 {
-                repair_splice(otherwise, rest, rng, ops)
+                repair_splice(otherwise, rest, rng, ops, expr_base)
             } else {
                 (**otherwise).clone()
             };
@@ -569,9 +665,9 @@ pub fn repair_splice(node: &Node, path: &[usize], rng: &mut impl Rng, ops: &[Bin
             Node::If(Box::new(cond), Box::new(then), Box::new(otherwise))
         }
         Node::UnOp(name, child) => {
-            Node::UnOp(*name, Box::new(repair_splice(child, rest, rng, ops)))
+            Node::UnOp(*name, Box::new(repair_splice(child, rest, rng, ops, expr_base)))
         }
-        Node::Neg(child) => Node::Neg(Box::new(repair_splice(child, rest, rng, ops))),
+        Node::Neg(child) => Node::Neg(Box::new(repair_splice(child, rest, rng, ops, expr_base))),
         terminal => terminal.clone(),
     }
 }
@@ -586,16 +682,17 @@ pub fn ensure_grammar(
     ops: &[BinOpKind],
     funcs: &[UnaryFn],
     recur: bool,
+    expr_base: bool,
 ) -> Node {
     match node {
         Node::BinOp(op, left, right) => {
-            let left = ensure_grammar(left, rng, ops, funcs, recur);
-            let right = ensure_grammar(right, rng, ops, funcs, recur);
+            let left = ensure_grammar(left, rng, ops, funcs, recur, expr_base);
+            let right = ensure_grammar(right, rng, ops, funcs, recur, expr_base);
             if *op == BinOpKind::Pow {
                 if !ops.contains(&BinOpKind::Pow) {
                     return Node::binop(*rng.choice(ops), left, right);
                 }
-                if !pow_legal(&left, &right) {
+                if !pow_legal_opt(&left, &right, expr_base) {
                     return Node::binop(*op, left, rand_exp(rng));
                 }
             }
@@ -605,9 +702,9 @@ pub fn ensure_grammar(
             Node::binop(*op, left, right)
         }
         Node::If(cond, then, otherwise) => {
-            let cond = ensure_grammar(cond, rng, ops, funcs, recur);
-            let then = ensure_grammar(then, rng, ops, funcs, recur);
-            let otherwise = ensure_grammar(otherwise, rng, ops, funcs, recur);
+            let cond = ensure_grammar(cond, rng, ops, funcs, recur, expr_base);
+            let then = ensure_grammar(then, rng, ops, funcs, recur, expr_base);
+            let otherwise = ensure_grammar(otherwise, rng, ops, funcs, recur, expr_base);
             if !if_enabled(ops) {
                 return then;
             }
@@ -619,13 +716,15 @@ pub fn ensure_grammar(
             Node::If(Box::new(cond), Box::new(then), Box::new(otherwise))
         }
         Node::UnOp(name, child) => {
-            let child = ensure_grammar(child, rng, ops, funcs, recur);
+            let child = ensure_grammar(child, rng, ops, funcs, recur, expr_base);
             if !funcs.contains(name) {
                 return child;
             }
             Node::UnOp(*name, Box::new(child))
         }
-        Node::Neg(child) => Node::Neg(Box::new(ensure_grammar(child, rng, ops, funcs, recur))),
+        Node::Neg(child) => {
+            Node::Neg(Box::new(ensure_grammar(child, rng, ops, funcs, recur, expr_base)))
+        }
         // A disabled feature is repaired, never kept.
         Node::Prev if !recur => Node::Var,
         terminal => terminal.clone(),
@@ -643,12 +742,13 @@ pub fn initial_population(
     funcs: &[UnaryFn],
     specials: &[f64],
     recur: bool,
+    expr_base: bool,
 ) -> Vec<Node> {
     let depths: Vec<usize> = (2..=max_depth).collect();
     (0..pop_size)
         .map(|i| {
             let grow = i % 2 != 0;
-            random_tree(rng, depths[i % depths.len()], grow, ops, funcs, specials, recur)
+            random_tree(rng, depths[i % depths.len()], grow, ops, funcs, specials, recur, expr_base)
         })
         .collect()
 }
@@ -663,12 +763,13 @@ pub fn subtree_mutation(
     funcs: &[UnaryFn],
     specials: &[f64],
     recur: bool,
+    expr_base: bool,
 ) -> Node {
     let path = random_path(rng, tree);
     let budget = max_depth.saturating_sub(path.len()).max(1);
-    let replacement = random_tree(rng, budget.min(3), true, ops, funcs, specials, recur);
+    let replacement = random_tree(rng, budget.min(3), true, ops, funcs, specials, recur, expr_base);
     let spliced = replace_subtree(tree, &path, replacement);
-    repair_splice(&spliced, &path, rng, ops)
+    repair_splice(&spliced, &path, rng, ops, expr_base)
 }
 
 /// Replace a random subtree with a terminal (the post-solution shrink
@@ -678,7 +779,7 @@ pub fn shrink_mutation(rng: &mut impl Rng, tree: &Node, specials: &[f64]) -> Nod
     let path = random_path(rng, tree);
     let replacement = if rng.random() < 0.7 { Node::Var } else { rand_const(rng, specials) };
     let spliced = replace_subtree(tree, &path, replacement);
-    repair_splice(&spliced, &path, rng, &BINARY_OPS)
+    repair_splice(&spliced, &path, rng, &BINARY_OPS, false)
 }
 
 /// Swap one node in place: a constant value, an operator (with the `^`
@@ -741,7 +842,7 @@ pub fn crossover(
         let path = random_path(rng, a);
         let donor = subtree_at(b, &random_path(rng, b));
         let child = replace_subtree(a, &path, donor);
-        let child = repair_splice(&child, &path, rng, ops);
+        let child = repair_splice(&child, &path, rng, ops, false);
         if child.depth() <= max_depth {
             return child;
         }
@@ -758,6 +859,7 @@ pub fn root_mutation(
     funcs: &[UnaryFn],
     specials: &[f64],
     recur: bool,
+    expr_base: bool,
 ) -> Node {
     if !funcs.is_empty() && rng.random() < 0.5 {
         return Node::UnOp(*rng.choice(funcs), Box::new(tree.clone()));
@@ -773,7 +875,7 @@ pub fn root_mutation(
         }
         return Node::binop(op, tree.clone(), Node::Var);
     }
-    let other = random_tree(rng, 2, true, ops, funcs, specials, recur);
+    let other = random_tree(rng, 2, true, ops, funcs, specials, recur, expr_base);
     if rng.random() < 0.5 {
         Node::binop(op, tree.clone(), other)
     } else {
@@ -804,7 +906,7 @@ mod tests {
         let mut rng = StdRng::new(1);
         let ops = ops_all();
         for i in 0..2000 {
-            let tree = random_tree(&mut rng, 2 + i % 5, i % 2 == 0, &ops, &[], &[], false);
+            let tree = random_tree(&mut rng, 2 + i % 5, i % 2 == 0, &ops, &[], &[], false, false);
             check_pow(&tree);
         }
     }
@@ -832,25 +934,84 @@ mod tests {
         let mut rng = StdRng::new(7);
         let mut seen = false;
         for _ in 0..2000 {
-            let tree = random_tree(&mut rng, 4, true, &BINARY_OPS, &[], &[], true);
+            let tree = random_tree(&mut rng, 4, true, &BINARY_OPS, &[], &[], true, false);
             seen |= tree.contains_prev();
         }
         assert!(seen, "recurrence never drew prev");
         let mut rng = StdRng::new(7);
         for _ in 0..2000 {
-            let tree = random_tree(&mut rng, 4, true, &BINARY_OPS, &[], &[], false);
+            let tree = random_tree(&mut rng, 4, true, &BINARY_OPS, &[], &[], false, false);
             assert!(!tree.contains_prev());
         }
         // A disabled feature is repaired, not kept.
         let with_prev = Node::binop(BinOpKind::Add, Node::Prev, Node::Var);
-        assert!(!ensure_grammar(&with_prev, &mut rng, &BINARY_OPS, &[], false).contains_prev());
-        assert!(ensure_grammar(&with_prev, &mut rng, &BINARY_OPS, &[], true).contains_prev());
+        assert!(
+            !ensure_grammar(&with_prev, &mut rng, &BINARY_OPS, &[], false, false).contains_prev()
+        );
+        assert!(
+            ensure_grammar(&with_prev, &mut rng, &BINARY_OPS, &[], true, false).contains_prev()
+        );
+    }
+
+    #[test]
+    fn expr_base_allows_compound_constant_sides() {
+        fn walk(node: &Node, compound: &mut usize) {
+            match node {
+                Node::BinOp(BinOpKind::Pow, left, right) => {
+                    assert!(pow_legal_opt(left, right, true));
+                    if (left.is_const_expr() && !matches!(**left, Node::Const(_)))
+                        || (right.is_const_expr() && !matches!(**right, Node::Const(_)))
+                    {
+                        *compound += 1;
+                    }
+                    walk(left, compound);
+                    walk(right, compound);
+                }
+                Node::BinOp(_, left, right) => {
+                    walk(left, compound);
+                    walk(right, compound);
+                }
+                Node::If(c, t, o) => {
+                    walk(c, compound);
+                    walk(t, compound);
+                    walk(o, compound);
+                }
+                Node::Neg(c) | Node::UnOp(_, c) => walk(c, compound),
+                _ => {}
+            }
+        }
+        let ops =
+            vec![BinOpKind::Add, BinOpKind::Sub, BinOpKind::Mul, BinOpKind::Div, BinOpKind::Pow];
+        let funcs = vec![UnaryFn::Sqrt];
+        let mut rng = StdRng::new(11);
+        let mut compound = 0;
+        for i in 0..2000 {
+            let tree = random_tree(&mut rng, 3 + i % 4, true, &ops, &funcs, &[], false, true);
+            walk(&tree, &mut compound);
+        }
+        assert!(compound > 0, "the (expr)^k option never drew a compound constant");
+        // Off is the old rule, and the old rule rejects compound exponents.
+        let monster = Node::binop(
+            BinOpKind::Pow,
+            Node::binop(BinOpKind::Add, Node::Var, Node::Const(1.0)),
+            Node::binop(BinOpKind::Add, Node::Const(2.0), Node::Const(1.0)),
+        );
+        assert!(matches!(&monster, Node::BinOp(_, left, right)
+            if !pow_legal(left, right) && pow_legal_opt(left, right, true)));
+        let mut rng = StdRng::new(3);
+        let repaired = ensure_grammar(&monster, &mut rng, &ops, &funcs, false, false);
+        assert!(
+            matches!(&repaired, Node::BinOp(_, _, right) if matches!(**right, Node::Const(_))),
+            "off: the exponent is repaired to a constant"
+        );
+        let kept = ensure_grammar(&monster, &mut rng, &ops, &funcs, false, true);
+        assert_eq!(kept, monster, "on: a compound constant exponent is kept");
     }
 
     #[test]
     fn random_path_finds_every_node() {
         // path -> subtree round trip for every node index
-        let tree = random_tree(&mut StdRng::new(3), 5, false, &BINARY_OPS, &[], &[], false);
+        let tree = random_tree(&mut StdRng::new(3), 5, false, &BINARY_OPS, &[], &[], false, false);
         let mut rng = StdRng::new(5);
         for _ in 0..200 {
             let path = random_path(&mut rng, &tree);

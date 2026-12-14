@@ -505,6 +505,8 @@ pub struct GrammarSet {
     pub consts: Option<Vec<String>>,
     /// The `prev` terminal (grammar v3 recurrence), off unless requested.
     pub recurrence: bool,
+    /// A compound constant side on `^` (`(expr)^k`), off unless requested.
+    pub expr_base: bool,
 }
 
 /// Split the flat feature-token list into (ops, funcs, consts); `None`
@@ -514,7 +516,13 @@ pub struct GrammarSet {
 /// Unknown tokens, or nothing enabled.
 pub fn validate_grammar(ops: Option<&[String]>) -> Result<GrammarSet, ApiError> {
     let Some(tokens) = ops else {
-        return Ok(GrammarSet { ops: None, funcs: None, consts: None, recurrence: false });
+        return Ok(GrammarSet {
+            ops: None,
+            funcs: None,
+            consts: None,
+            recurrence: false,
+            expr_base: false,
+        });
     };
     if tokens.is_empty() {
         return Err(ApiError::unprocessable("at least one feature must be enabled"));
@@ -528,7 +536,7 @@ pub fn validate_grammar(ops: Option<&[String]>) -> Result<GrammarSet, ApiError> 
             !op_names.contains(&t.as_str())
                 && !cmp_names.contains(&t.as_str())
                 && !func_names.contains(&t.as_str())
-                && !["pi", "e", "if", "prev"].contains(&t.as_str())
+                && !["pi", "e", "if", "prev", "^ek"].contains(&t.as_str())
         })
         .collect();
     if !bad.is_empty() {
@@ -558,7 +566,14 @@ pub fn validate_grammar(ops: Option<&[String]>) -> Result<GrammarSet, ApiError> 
     let consts: Vec<String> =
         ordered.iter().filter(|t| ["pi", "e"].contains(&t.as_str())).cloned().collect();
     let recurrence = ordered.iter().any(|t| t == "prev");
-    Ok(GrammarSet { ops: Some(bin_ops), funcs: Some(funcs), consts: Some(consts), recurrence })
+    let expr_base = ordered.iter().any(|t| t == "^ek");
+    Ok(GrammarSet {
+        ops: Some(bin_ops),
+        funcs: Some(funcs),
+        consts: Some(consts),
+        recurrence,
+        expr_base,
+    })
 }
 
 /// Resolve the target sequence of a request.
@@ -774,6 +789,7 @@ pub fn start(manager: &SharedManager, request: &RunRequest) -> Result<Value, Api
                 allowed_funcs: funcs.clone(),
                 allowed_consts: consts.clone(),
                 recurrence: grammar.recurrence,
+                expr_base: grammar.expr_base,
                 shrink_generations: settings.shrink_generations,
                 shrink_parsimony: settings.shrink_parsimony,
                 ..GPConfig::default()
@@ -806,6 +822,7 @@ pub fn start(manager: &SharedManager, request: &RunRequest) -> Result<Value, Api
                     ));
                     c
                 },
+                expr_base: grammar.expr_base,
                 ..NeuroConfig::default()
             };
             AnyEngine::Neuro(NeuroEngine::new(&terms, cfg))
@@ -1393,5 +1410,15 @@ mod tests {
         assert_eq!(points.first().unwrap().0, 1);
         assert_eq!(points.last().unwrap(), &(250, 250.0));
         assert!(points.windows(2).all(|w| w[0].0 < w[1].0 && w[0].1 <= w[1].1));
+    }
+
+    #[test]
+    fn validate_grammar_reads_the_expr_base_token() {
+        let tokens: Vec<String> = ["+", "^", "^ek"].iter().map(ToString::to_string).collect();
+        let g = validate_grammar(Some(&tokens)).unwrap();
+        assert!(g.expr_base);
+        assert!(!g.recurrence);
+        let plain: Vec<String> = ["+", "^"].iter().map(ToString::to_string).collect();
+        assert!(!validate_grammar(Some(&plain)).unwrap().expr_base);
     }
 }

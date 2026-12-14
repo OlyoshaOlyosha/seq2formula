@@ -559,6 +559,7 @@ impl<R: Rng> CurveGP<R> {
                         &engine.funcs,
                         &engine.specials,
                         false,
+                        false,
                     ));
                 }
             }
@@ -607,6 +608,7 @@ impl<R: Rng> CurveGP<R> {
             &self.ops,
             &self.funcs,
             &self.specials,
+            false,
             false,
         )
     }
@@ -995,6 +997,7 @@ impl<R: Rng> CurveGP<R> {
                     &self.ops,
                     &self.funcs,
                     &self.specials,
+                    false,
                     false,
                 )
             };

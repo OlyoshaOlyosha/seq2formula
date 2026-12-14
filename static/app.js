@@ -2181,7 +2181,7 @@ const TOKEN_LABELS = {
   "+": "+", "-": "−", "*": "×", "/": "÷", "^": "xʸ", mod: "%",
   sqrt: "√", cbrt: "∛", fact: "!", abs: "|x|", floor: "⌊x⌋",
   sin: "sin", cos: "cos", tan: "tan", ln: "ln", pi: "π", e: "e",
-  if: "if", "<": "<", ">": ">", prev: "prev",
+  if: "if", "<": "<", ">": ">", prev: "prev", "^ek": "(expr)ᵏ",
 };
 
 /* T4 puzzles are only solvable with the right grammar features on; when
