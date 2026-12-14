@@ -114,9 +114,9 @@ fn unary(f: UnaryFn, x: f64) -> EvalResult {
         UnaryFn::Fact => fact(x)?,
         UnaryFn::Abs => x.abs(),
         UnaryFn::Floor => x.floor(),
-        UnaryFn::Sin => x.sin(),
-        UnaryFn::Cos => x.cos(),
-        UnaryFn::Tan => x.tan(),
+        UnaryFn::Sin => libm::sin(x),
+        UnaryFn::Cos => libm::cos(x),
+        UnaryFn::Tan => libm::tan(x),
         UnaryFn::Ln => {
             if x <= 0.0 {
                 return None;
@@ -306,5 +306,20 @@ mod tests {
         assert_eq!(py_mod(-7.0, 3.0), 2.0);
         assert_eq!(py_mod(7.0, -3.0), -2.0);
         assert_eq!(py_mod(7.0, 3.0), 1.0);
+    }
+
+    #[test]
+    #[allow(clippy::unreadable_literal)]
+    fn trig_is_portable_libm() {
+        // Pinned libm values: std's sin/cos/tan come from the platform libm
+        // and differ across OSes at large arguments; these must not.
+        assert_eq!(libm::sin(1.0), 0.8414709848078965);
+        assert_eq!(libm::cos(1.0), 0.5403023058681398);
+        assert_eq!(libm::tan(1.0), 1.5574077246549023);
+        assert_eq!(libm::sin(700.0), 0.5439705233633756);
+        assert_eq!(libm::cos(700.0), -0.8391043258807425);
+        assert_eq!(libm::tan(700.0), -0.6482751984294828);
+        let tree = Node::UnOp(UnaryFn::Tan, Box::new(Node::Var));
+        assert_eq!(evaluate(&tree, 700.0), -0.6482751984294828);
     }
 }

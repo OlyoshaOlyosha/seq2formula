@@ -11,6 +11,7 @@ repository.workspace = true
 serde = { workspace = true }
 serde_json = { workspace = true }
 rayon = { workspace = true }
+libm = { workspace = true }
 
 [dev-dependencies]
 

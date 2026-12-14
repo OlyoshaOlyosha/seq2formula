@@ -23,6 +23,9 @@ serde_json = { version = "1", features = ["float_roundtrip"] }
 # num-bigint = "0.4"
 # num-traits = "0.2"
 rayon = "1"
+# Portable C math (sin/cos/tan): identical results on every platform,
+# unlike std, which uses the platform libm.
+libm = "0.2"
 # Web server (stage 7):
 axum = "0.8"
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "net", "fs", "time", "sync"] }

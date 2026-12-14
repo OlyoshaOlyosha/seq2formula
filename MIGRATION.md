@@ -39,10 +39,12 @@ A stage is done only when all of these hold:
 
 ## Known parity limits
 
-- `sin`, `cos`, `tan`: Rust and Python use different libm argument
-  reduction at large arguments (Windows: `tan(700)` is 90.49 vs 30.12), so
-  these cannot match bit-for-bit. The parity fixture skips them; their
-  Rust behavior is tested only for sanity (finite in, finite out).
+- `sin`, `cos`, `tan`: the evaluator calls the `libm` crate, so results
+  are identical on every platform (std would use the platform libm:
+  Windows `tan(700)` was 90.49 vs CPython's 30.12). They still differ from
+  CPython at large arguments, so the parity fixture skips them; exact
+  values (including `tan(700)`) are pinned by `trig_is_portable_libm` in
+  `evaluator.rs`.
 - Everything else (arithmetic, `mod`, `^`, comparisons, the other unary
   functions, size and fitness) must match exactly - see
   `crates/engine/tests/py_parity.rs`.
