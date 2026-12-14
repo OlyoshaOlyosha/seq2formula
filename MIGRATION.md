@@ -267,3 +267,6 @@ Done:
   18.8 gens/s, numpy curve fitness 13.9k genomes/s, grammar 55k trees/s)
   - but the Python side no longer exists in the tree, so the ratios
   cannot be re-measured.
+
+The migration itself is complete. Work after the cut-over (new features and
+measurements on 2.0.x) is recorded in CHANGELOG.md.

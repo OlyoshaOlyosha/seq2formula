@@ -3,6 +3,21 @@
 All notable changes to this project are documented here. Format based on
 [Keep a Changelog](https://keepachangelog.com); versions follow semver.
 
+## Unreleased
+
+### Added
+- Saved-sequence library: name a sequence and keep it ("My sequences" tab), REST `/api/library` with a 200-entry cap.
+- Progress timeline: best fitness per generation in each solved history entry, charted in the hover popover.
+- Genealogy of the best formula: each child links to its parents, shown as a bounded tree on hover.
+- Portfolio of populations: run K populations at once (`portfolio` setting, 1-16) and keep the best.
+- Recurrence puzzles: an opt-in `prev` terminal (`prev(1) = 1`), a `prev` chip and a T4 puzzle.
+- `(expr)^k` chip: a power's constant side may be a small constant expression.
+- Operator usage in the library summary (which operators appear in the best solved formulas).
+
+### Changed
+- `sin`/`cos`/`tan` come from the portable `libm` crate (platform-identical values).
+- The neuro engine's production RNG is numpy-compatible PCG64.
+
 ## v2.0.0 - 2026-12-12
 
 ### Changed
