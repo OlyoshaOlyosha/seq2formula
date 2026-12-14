@@ -577,6 +577,12 @@ input[type="range"] {
   pointer-events: none;
 }
 
+.plot-caption {
+  margin: 4px 0 2px;
+  color: var(--faint);
+  font-size: 11px;
+}
+
 .race-log-formula .katex { font-size: 1.05em; }
 
 .hero-label {

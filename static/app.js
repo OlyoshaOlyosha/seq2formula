@@ -618,9 +618,10 @@ function playEvolution() {
 
 /* ---------- hover plot previews (history / hall / curiosities) ---------- */
 
-function showPlotPopover(evt, sequence, values) {
+function showPlotPopover(evt, sequence, values, progress) {
   if (!Array.isArray(sequence) || !sequence.length) return;
   const pop = $("plotPopover");
+  const hasProgress = Array.isArray(progress) && progress.length > 1;
   pop.hidden = false;
   if (!state.charts.popover) {
     state.charts.popover = new uPlot(
@@ -636,14 +637,37 @@ function showPlotPopover(evt, sequence, values) {
         scales: { x: { time: false } },
         axes: [{ ...axisOpts(), values: (u, vals) => vals.map((v) => String(Math.round(v))) },
                { ...axisOpts(3), values: (u, vals) => vals.map((v) => fmtNum(v)) }] },
-      [[], [], []], pop);
+      [[], [], []], $("plotPopoverValues"));
   }
-  const W = 320, H = 190;
+  const progBox = $("plotPopoverProgress");
+  progBox.hidden = !hasProgress;
+  if (hasProgress) {
+    if (!state.charts.popoverProgress) {
+      const caption = document.createElement("div");
+      caption.className = "plot-caption";
+      caption.id = "plotPopoverProgressCaption";
+      const chart = document.createElement("div");
+      progBox.append(caption, chart);
+      state.charts.popoverProgress = new uPlot(
+        { ...baseOpts(110, [
+            { label: "generation" },
+            { label: "best fitness", stroke: CHART_COLORS.accent, width: 2 },
+          ], false),
+          scales: { x: { time: false } },
+          axes: [{ ...axisOpts(), values: (u, vals) => vals.map((v) => String(Math.round(v))) },
+                 { ...axisOpts(3), values: (u, vals) => vals.map((v) => fmtNum(v)) }] },
+        [[], []], chart);
+    }
+    $("plotPopoverProgressCaption").textContent = i18n.t("Best fitness per generation");
+    state.charts.popoverProgress.setSize({ width: 304, height: 110 });
+    state.charts.popoverProgress.setData([progress.map((p) => p[0]), progress.map((p) => p[1])]);
+  }
+  const W = 320, H = hasProgress ? 330 : 190;
   pop.style.left = Math.max(8, Math.min(evt.clientX + 14,
     window.innerWidth - W - 10)) + "px";
   pop.style.top = Math.max(8, Math.min(evt.clientY + 12,
     window.innerHeight - H - 10)) + "px";
-  state.charts.popover.setSize({ width: W - 16, height: H - 40 });
+  state.charts.popover.setSize({ width: W - 16, height: 150 });
   state.charts.popover.setData(prepPlotData(sequence, values));
 }
 
@@ -653,13 +677,13 @@ function hidePlotPopover() {
 
 function bindPlotHover(el, getData) {
   el.addEventListener("mouseenter", (e) => {
-    const [seq, vals] = getData();
-    showPlotPopover(e, seq, vals);
+    const [seq, vals, progress] = getData();
+    showPlotPopover(e, seq, vals, progress);
   });
   el.addEventListener("mousemove", (e) => {
     const pop = $("plotPopover");
     if (!pop.hidden) {
-      const W = 320, H = 190;
+      const W = 320, H = $("plotPopoverProgress").hidden ? 190 : 330;
       pop.style.left = Math.max(8, Math.min(e.clientX + 14,
         window.innerWidth - W - 10)) + "px";
       pop.style.top = Math.max(8, Math.min(e.clientY + 12,
@@ -2258,7 +2282,7 @@ async function loadLibrary() {
         result.appendChild(badge);
       }
       
-      bindPlotHover(tr, () => [h.sequence, h.values]);
+      bindPlotHover(tr, () => [h.sequence, h.values, h.progress]);
     } else {
       result.textContent = "—";
       result.style.color = "var(--faint)";
@@ -2427,7 +2451,7 @@ async function loadMySeqs() {
     gens.innerHTML = gensText;
     tr.appendChild(gens);
 
-    bindPlotHover(tr, () => [h.sequence, h.values]);
+    bindPlotHover(tr, () => [h.sequence, h.values, h.progress]);
     rows.appendChild(tr);
   }
 }

@@ -325,6 +325,8 @@ pub struct RunState {
     pub autopilot_gens: u64,
     /// Operator set of the autopilot runs.
     pub autopilot_ops: Option<Vec<String>>,
+    /// Best fitness per generation, decimated to at most `PROGRESS_CAP` points.
+    pub progress: Vec<(u64, f64)>,
 }
 
 impl RunState {
@@ -351,8 +353,23 @@ impl RunState {
             autopilot_queue: Vec::new(),
             autopilot_gens: 0,
             autopilot_ops: None,
+            progress: Vec::new(),
         }
     }
+}
+
+/// Points kept per run for the progress timeline.
+const PROGRESS_CAP: usize = 100;
+
+/// Append `(generation, best-so-far)`; past the cap, halve the series first
+/// so early generations stay visible with exact x values.
+fn push_progress(points: &mut Vec<(u64, f64)>, generation: u64, fitness: f64) {
+    let best = points.last().map_or(fitness, |&(_, b)| b.max(fitness));
+    if points.len() >= PROGRESS_CAP {
+        let kept: Vec<(u64, f64)> = points.iter().step_by(2).copied().collect();
+        *points = kept;
+    }
+    points.push((generation, best));
 }
 
 /// One active search plus everything around it.
@@ -781,6 +798,7 @@ pub fn start(manager: &SharedManager, request: &RunRequest) -> Result<Value, Api
     s.curve_preset.clone_from(&request.preset);
     s.last_gen = None;
     s.finish_reason = None;
+    s.progress.clear();
     s.custom_reference.clone_from(&request.reference);
     s.config_summary = summary;
     drop(s);
@@ -845,6 +863,12 @@ async fn loop_step(manager: &SharedManager, next_gen: &mut Option<Instant>) -> b
             }
         }
         s.last_gen = Some(payload.clone());
+        if let (Some(g), Some(f)) = (
+            payload.get("gen").and_then(Value::as_u64),
+            payload.get("best").and_then(|b| b.get("fitness")).and_then(Value::as_f64),
+        ) {
+            push_progress(&mut s.progress, g, f);
+        }
         if solved_now {
             s.solved_wall_time = Some(s.started_at.elapsed().as_secs_f64());
         }
@@ -1131,6 +1155,7 @@ pub fn finalize(manager: &SharedManager) {
                         "settings": s.config_summary,
                         "reference": s.custom_reference,
                         "seed": eng.seed(),
+                        "progress": s.progress.iter().map(|&(g, f)| json!([g, f])).collect::<Vec<_>>(),
                         "solved": true,
                     }));
                 }
@@ -1312,3 +1337,22 @@ pub fn hall_of_fame(manager: &SharedManager) -> Vec<Value> {
 pub type EngineScore = Score;
 /// Node type alias used by the engine re-exports.
 pub type EngineNode = Node;
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn progress_keeps_the_cap_the_latest_point_and_exact_generations() {
+        let mut points = Vec::new();
+        for g in 1..=250 {
+            // a noisy fitness: the stored series must stay best-so-far
+            push_progress(&mut points, g, if g % 7 == 0 { 1.0 } else { g as f64 });
+        }
+        assert!(points.len() <= PROGRESS_CAP);
+        assert_eq!(points.first().unwrap().0, 1);
+        assert_eq!(points.last().unwrap(), &(250, 250.0));
+        assert!(points.windows(2).all(|w| w[0].0 < w[1].0 && w[0].1 <= w[1].1));
+    }
+}
