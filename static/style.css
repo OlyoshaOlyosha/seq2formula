@@ -1034,6 +1034,13 @@ input[type="range"] {
   font-weight: bold;
   cursor: help;
 }
+.near-miss {
+  margin: 2px 0 0 14px;
+  font-size: 11px;
+  color: var(--amber);
+  opacity: 0.85;
+}
+
 .engine-badge {
   margin-left: 6px;
   padding: 0 5px;

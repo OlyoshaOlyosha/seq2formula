@@ -291,7 +291,94 @@ pub async fn get_puzzles(State(manager): State<SharedManager>) -> Json<Value> {
             o.insert("difficulty".into(), json!(difficulty));
         }
     }
-    Json(json!({"puzzles": puzzles}))
+    let curiosities = manager.store.load("curiosities.json", json!([]));
+    let hints = hint_rows(&puzzles, curiosities.as_array().map_or(&[], Vec::as_slice));
+    Json(json!({"puzzles": puzzles, "hints": hints}))
+}
+
+/// Per-puzzle "why unsolved" hints: for every library puzzle the best
+/// near-miss (fitness, error, formula) found for it, if any. Near misses
+/// come from the curiosities file, matched by their sequence prefix.
+// The prefix check is exact on purpose: both sides are terms read back
+// from the same JSON, not computed floats.
+#[allow(clippy::float_cmp)]
+fn hint_rows(puzzles: &[Value], curiosities: &[Value]) -> Vec<Value> {
+    let keys: Vec<(String, &Value)> = puzzles
+        .iter()
+        .filter_map(|p| {
+            let terms: Vec<f64> =
+                p.get("terms")?.as_array()?.iter().filter_map(Value::as_f64).collect();
+            Some((crate::storage::seq_key(&terms), p))
+        })
+        .collect();
+    let mut best: Vec<(String, f64, Value)> = Vec::new();
+    for c in curiosities {
+        let seq: Vec<f64> = c
+            .get("sequence")
+            .and_then(Value::as_array)
+            .map_or_else(Vec::new, |a| a.iter().filter_map(Value::as_f64).collect());
+        if seq.is_empty() {
+            continue;
+        }
+        let Some((key, _)) = keys.iter().find(|(_, p)| {
+            p.get("terms").and_then(Value::as_array).is_some_and(|t| {
+                t.len() == seq.len()
+                    && t.iter().filter_map(Value::as_f64).zip(&seq).all(|(a, b)| a == *b)
+            })
+        }) else {
+            continue;
+        };
+        let error = c.get("error").and_then(Value::as_f64).unwrap_or(f64::MAX);
+        match best.iter_mut().find(|(k, _, _)| k == key) {
+            Some((_, e, v)) if *e <= error => {}
+            Some((_, e, v)) => {
+                *e = error;
+                *v = c.clone();
+            }
+            None => best.push((key.clone(), error, c.clone())),
+        }
+    }
+    best.into_iter()
+        .map(|(key, error, c)| {
+            json!({
+                "key": key,
+                "error": error,
+                "fitness": c.get("fitness").and_then(Value::as_f64),
+                "formula": c.get("formula_text").cloned().unwrap_or(Value::Null),
+            })
+        })
+        .collect()
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod hint_tests {
+    use super::*;
+
+    #[test]
+    fn hints_keep_the_best_near_miss_per_puzzle() {
+        let puzzles = vec![
+            json!({"id": "a", "terms": [1.0, 2.0, 4.0]}),
+            json!({"id": "b", "terms": [1.0, 3.0, 5.0]}),
+        ];
+        let curiosities = vec![
+            json!({"sequence": [1.0, 2.0, 4.0], "error": 0.2, "formula_text": "worst"}),
+            json!({"sequence": [1.0, 2.0, 4.0], "error": 0.05, "formula_text": "better",
+                   "fitness": -0.3}),
+            json!({"sequence": [9.0, 9.0], "error": 0.01, "formula_text": "unrelated"}),
+        ];
+        let rows = hint_rows(&puzzles, &curiosities);
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0]["formula"], "better");
+        assert!((rows[0]["error"].as_f64().unwrap() - 0.05).abs() < 1e-12);
+    }
+
+    #[test]
+    fn hints_ignore_puzzles_without_a_near_miss() {
+        let puzzles = vec![json!({"id": "b", "terms": [1.0, 3.0, 5.0]})];
+        let rows = hint_rows(&puzzles, &[json!({"sequence": [1.0], "error": 0.1})]);
+        assert_eq!(rows, [] as [serde_json::Value; 0]);
+    }
 }
 
 /// Reference-formula size, a port of the JS weight calculator.

@@ -2265,6 +2265,10 @@ async function loadLibrary() {
     }
   }
 
+  // Near-miss hints from the server, keyed like the history sequences.
+  const hints = {};
+  for (const hint of puzzles.hints || []) hints[hint.key] = hint;
+
   for (const p of puzzles.puzzles) {
     const tr = document.createElement("tr");
     tr.className = "clickable-row";
@@ -2301,6 +2305,14 @@ async function loadLibrary() {
     dot.title = p.difficulty === "easy" ? "Easy" : p.difficulty === "medium" ? "Medium" : p.difficulty === "hard" ? "Hard" : "Not solved yet";
     title.appendChild(dot);
     title.innerHTML += `<b>${pzName(p)}</b><br><span style="color:var(--faint);font-size:12px; margin-left: 14px;">${p.terms.join(" ")}</span>`;
+    const hint = hints[p.terms.join(",")];
+    if (hint && !(h && h.solved)) {
+      const near = document.createElement("div");
+      near.className = "near-miss";
+      near.textContent = i18n.t("Closest attempt: {0} (error {1})", hint.formula || "?", fmtPercent(hint.error));
+      near.dataset.tip = i18n.t("The best near-miss formula found for this puzzle, not exact yet");
+      title.appendChild(near);
+    }
     tr.appendChild(title);
 
     const ref = document.createElement("td");
