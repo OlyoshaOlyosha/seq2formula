@@ -453,11 +453,20 @@
         <div class="stats-top">
           <span class="stats-headline" id="statsHeadline">—</span>
         </div>
-        <div class="stats-tiers" id="statsTiers"></div>
-        <div class="stats-funnel" id="statsFunnel" aria-label="Difficulty funnel"></div>
-        <div class="stats-tiers" id="statsOperators" aria-label="Operators in solved formulas"></div>
-        <div class="stats-tiers" id="statsEngines" aria-label="Solved by engine"></div>
-        <div class="stats-recent" id="statsRecent" aria-label="Recent runs"></div>
+        <div class="stats-section">
+          <span class="stats-caption">Difficulty</span>
+          <div class="stats-tiers" id="statsTiers"></div>
+          <div class="stats-funnel" id="statsFunnel" aria-label="Difficulty funnel"></div>
+        </div>
+        <div class="stats-section">
+          <span class="stats-caption">Engines</span>
+          <div class="stats-tiers" id="statsEngines" aria-label="Solved by engine"></div>
+          <div class="stats-recent" id="statsRecent" aria-label="Recent runs"></div>
+        </div>
+        <div class="stats-section">
+          <span class="stats-caption">Operators</span>
+          <div class="stats-tiers" id="statsOperators" aria-label="Operators in solved formulas"></div>
+        </div>
       </div>
       <div class="results-controls">
         <div class="tabs" role="tablist" aria-label="Results">

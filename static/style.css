@@ -832,6 +832,27 @@ input[type="range"] {
 
 .stats-tier.done { border-color: var(--positive); color: var(--positive); }
 
+.stats-section { display: flex; flex-direction: column; gap: 6px; }
+
+.stats-caption {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--faint);
+}
+
+button.stats-tier {
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+button.stats-tier:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
 .stats-tier-name { color: var(--muted); font-weight: 600; }
 
 .stats-tier.done .stats-tier-name { color: inherit; }

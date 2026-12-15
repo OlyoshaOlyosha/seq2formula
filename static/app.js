@@ -2849,12 +2849,12 @@ async function loadStats() {
   const ops = $("statsOperators");
   ops.innerHTML = "";
   for (const o of data.operators || []) {
-    const chip = document.createElement("span");
+    const chip = document.createElement("button");
+    chip.type = "button";
     chip.className = "stats-tier";
     chip.dataset.tip = i18n.t("Used {0} times in the best solved formulas", o.count);
     // Clicking an operator chip filters the tables by it.
     chip.title = i18n.t("Filter the tables by this operator");
-    chip.style.cursor = "pointer";
     chip.addEventListener("click", () => {
       $("tableSearch").value = o.op;
       $("tableSearch").dispatchEvent(new Event("input"));
@@ -2873,9 +2873,16 @@ async function loadStats() {
   for (const [key, label] of [["gp", "GP"], ["neuro", "Neuro"]]) {
     const count = (data.engines || {})[key] || 0;
     if (!count) continue;
-    const chip = document.createElement("span");
+    const chip = document.createElement("button");
+    chip.type = "button";
     chip.className = "stats-tier";
     chip.dataset.tip = i18n.t("Sequences whose best formula came from the {0} engine", label);
+    chip.title = i18n.t("Show only rows solved by this engine");
+    chip.addEventListener("click", () => {
+      const sel = $("engineFilter");
+      sel.value = key;
+      sel.dispatchEvent(new Event("change"));
+    });
     const name = document.createElement("span");
     name.className = "stats-tier-name";
     name.textContent = label;
