@@ -511,6 +511,31 @@ fn engine_counts(best: &[(String, Value)]) -> (u64, u64) {
     })
 }
 
+/// The newest runs for the summary: `(puzzle or sequence, gens, time,
+/// solved, engine)`, newest first, `n` at most. Entries without a saved
+/// run outcome are kept - the user wants to see failures too.
+fn recent_runs(history: &[Value], n: usize) -> Vec<Value> {
+    history
+        .iter()
+        .rev()
+        .take(n)
+        .map(|e| {
+            json!({
+                "label": e
+                    .get("puzzle")
+                    .and_then(|p| p.get("name"))
+                    .cloned()
+                    .or_else(|| e.get("sequence").cloned())
+                    .unwrap_or(Value::Null),
+                "generations": e.get("generations").cloned().unwrap_or(Value::Null),
+                "time_s": e.get("time_s").cloned().unwrap_or(Value::Null),
+                "solved": e.get("solved").cloned().unwrap_or(json!(false)),
+                "engine": e.get("engine").cloned().unwrap_or(Value::Null),
+            })
+        })
+        .collect()
+}
+
 /// Solved fraction per tier as a funnel row: `(tier, solved, total)`.
 /// `solved` counts library puzzles of the tier solved at least once.
 fn funnel_rows(puzzles: &[Value], solved_keys: &[String]) -> Vec<Value> {
@@ -630,6 +655,7 @@ pub async fn get_stats(State(manager): State<SharedManager>) -> Json<Value> {
             .into_iter()
             .map(|(op, count)| json!({"op": op, "count": count}))
             .collect::<Vec<_>>(),
+        "recent": recent_runs(history.as_array().map_or(&[], Vec::as_slice), 5),
     }))
 }
 
@@ -908,6 +934,22 @@ mod tests {
             ("d".to_string(), json!({})), // an entry from before the field
         ];
         assert_eq!(engine_counts(&best), (2, 1));
+    }
+
+    #[test]
+    fn recent_runs_are_newest_first_and_labeled() {
+        let history = vec![
+            json!({"sequence": [1, 2, 3], "generations": 10, "solved": true, "engine": "gp"}),
+            json!({"puzzle": {"name": "Halving"}, "generations": 5, "time_s": 0.1, "solved": false}),
+        ];
+        let rows = recent_runs(&history, 5);
+        assert_eq!(rows.len(), 2);
+        assert_eq!(rows[0]["label"], json!("Halving"));
+        assert_eq!(rows[0]["solved"], json!(false));
+        assert_eq!(rows[0]["engine"], Value::Null);
+        assert_eq!(rows[1]["label"], json!([1, 2, 3]));
+        assert_eq!(rows[1]["engine"], json!("gp"));
+        assert_eq!(recent_runs(&history, 1).len(), 1);
     }
 
     #[test]

@@ -2878,6 +2878,27 @@ async function loadStats() {
     chip.append(name, num);
     engines.appendChild(chip);
   }
+  const recent = $("statsRecent");
+  recent.innerHTML = "";
+  for (const r of data.recent || []) {
+    const row = document.createElement("div");
+    row.className = "recent-row" + (r.solved ? " recent-solved" : "");
+    const label = document.createElement("span");
+    label.className = "recent-label";
+    label.textContent = Array.isArray(r.label)
+      ? r.label.slice(0, 6).map(fmtNum).join(" ") + (r.label.length > 6 ? " …" : "")
+      : r.label || "?";
+    const meta = document.createElement("span");
+    meta.className = "recent-meta";
+    const bits = [];
+    if (r.engine) bits.push(r.engine === "neuro" ? "Neuro" : "GP");
+    if (r.generations !== null && r.generations !== undefined) bits.push(i18n.t("{0} generations", r.generations));
+    if (r.time_s !== null && r.time_s !== undefined) bits.push(`${Number(r.time_s).toFixed(1)} s`);
+    bits.push(r.solved ? i18n.t("solved") : i18n.t("not solved"));
+    meta.textContent = bits.join(" · ");
+    row.append(label, meta);
+    recent.appendChild(row);
+  }
 }
 
 /* ---------- controls ---------- */

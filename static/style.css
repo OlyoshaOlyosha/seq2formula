@@ -861,6 +861,21 @@ input[type="range"] {
 
 .stats-funnel { display: flex; flex-direction: column; gap: 4px; max-width: 520px; }
 
+.stats-recent { display: flex; flex-direction: column; gap: 2px; max-width: 520px; }
+.recent-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: var(--fs-small);
+  color: var(--faint);
+  padding: 2px 0;
+  border-bottom: 1px solid var(--border);
+}
+.recent-row:last-child { border-bottom: none; }
+.recent-row.recent-solved .recent-label { color: var(--positive, var(--accent)); }
+.recent-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.recent-meta { white-space: nowrap; }
+
 .funnel-row {
   position: relative;
   cursor: help;
