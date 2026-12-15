@@ -790,6 +790,7 @@ pub fn start(manager: &SharedManager, request: &RunRequest) -> Result<Value, Api
                 allowed_consts: consts.clone(),
                 recurrence: grammar.recurrence,
                 expr_base: grammar.expr_base,
+                adaptive_rates: true,
                 shrink_generations: settings.shrink_generations,
                 shrink_parsimony: settings.shrink_parsimony,
                 ..GPConfig::default()

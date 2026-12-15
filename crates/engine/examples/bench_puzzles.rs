@@ -59,6 +59,7 @@ fn gp_solved(p: &Value, expr_base: bool) -> usize {
                 allowed_consts: Some(consts.clone()),
                 recurrence: recur,
                 expr_base,
+                adaptive_rates: std::env::var("ADAPTIVE").is_ok_and(|v| v == "1"),
                 ..GPConfig::default()
             };
             let mut eng = GPEngine::new(t.clone(), cfg);

@@ -80,6 +80,9 @@ pub struct GPConfig {
     pub recurrence: bool,
     /// Allow a compound constant side on `^` (`(expr)^k`). Off by default.
     pub expr_base: bool,
+    /// Scale mutation up and crossover down while the search stagnates.
+    /// Off by default: the parity fixture pins the base rates.
+    pub adaptive_rates: bool,
 }
 
 impl Default for GPConfig {
@@ -107,6 +110,7 @@ impl Default for GPConfig {
             random_immigrants: 0.02,
             recurrence: false,
             expr_base: false,
+            adaptive_rates: false,
         }
     }
 }
@@ -262,6 +266,8 @@ pub struct GPEngine<R: Rng> {
     shock_now: bool,
     current_window: u64,
     shock_remaining: u64,
+    /// Generations since the last new best, used by `adaptive_rates`.
+    stagnation_run: u64,
     /// keyed by the rounded values produced
     pub curiosities: Vec<(Vec<f64>, Best, u64)>,
 }
@@ -323,6 +329,7 @@ impl<R: Rng> GPEngine<R> {
             shock_now: false,
             current_window,
             shock_remaining: 0,
+            stagnation_run: 0,
             curiosities: Vec::new(),
         }
     }
@@ -444,6 +451,10 @@ impl<R: Rng> GPEngine<R> {
         scored = order.iter().map(|&i| scored[i].clone()).collect();
         self.exact_pool = scored.iter().filter(|(_, sc)| sc.exact).cloned().collect();
 
+        // Adaptive rates: while no new best appears, push mutation up and
+        // crossover down (exploration); a new best resets to the base rates.
+        self.stagnation_run = if new_best { 0 } else { self.stagnation_run + 1 };
+
         // Anti-stagnation: adaptive shock.
         if new_best {
             self.stagnation = 0;
@@ -560,6 +571,16 @@ impl<R: Rng> GPEngine<R> {
         lin: &[Arc<Lineage>],
     ) -> (Vec<Node>, Vec<Arc<Lineage>>) {
         let cfg = self.cfg.clone();
+        // Adaptive rates: ramp from the base rates to more mutation and
+        // less crossover as the stagnation run grows.
+        let (p_crossover, p_mutate) = if cfg.adaptive_rates {
+            let run = self.stagnation_run as f64;
+            let window = (self.current_window.max(1)) as f64;
+            let ramp = (run / window).min(1.0);
+            ((cfg.p_crossover * (1.0 - 0.25 * ramp)), (cfg.p_mutate + 0.1 * ramp))
+        } else {
+            (cfg.p_crossover, cfg.p_mutate)
+        };
         let elite: Vec<(Node, Arc<Lineage>)> = if self.solved {
             // Elites must stay exact: a short almost-correct tree could
             // outscore a long exact one and drag the population back.
@@ -627,7 +648,7 @@ impl<R: Rng> GPEngine<R> {
             }
             let (a, a_lin) = self.tournament(scored, lin);
             let mut parents = vec![a_lin];
-            let mut child = if self.rng.random() < cfg.p_crossover {
+            let mut child = if self.rng.random() < p_crossover {
                 let (b, b_lin) = self.tournament(scored, lin);
                 parents.push(b_lin);
                 crossover(
@@ -646,7 +667,7 @@ impl<R: Rng> GPEngine<R> {
                 if self.rng.random() < 0.4 {
                     child = shrink_mutation(&mut self.rng, &child, &self.specials);
                 }
-                if self.rng.random() < cfg.p_mutate {
+                if self.rng.random() < p_mutate {
                     child = subtree_mutation(
                         &mut self.rng,
                         &child,
@@ -659,7 +680,7 @@ impl<R: Rng> GPEngine<R> {
                     );
                 }
             } else {
-                if self.rng.random() < cfg.p_mutate {
+                if self.rng.random() < p_mutate {
                     child = subtree_mutation(
                         &mut self.rng,
                         &child,

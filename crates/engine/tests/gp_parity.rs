@@ -177,7 +177,11 @@ fn bench_gp() {
     // PyRng so the Rust run follows the exact same trajectory as Python's.
     let mut engine = GPEngine::with_rng(
         vec![1.0, 4.0, 9.0, 16.0, 25.0, 36.0],
-        GPConfig { seed: Some(1), ..GPConfig::default() },
+        GPConfig {
+            seed: Some(1),
+            adaptive_rates: std::env::var("ADAPTIVE").is_ok_and(|v| v == "1"),
+            ..GPConfig::default()
+        },
         PyRng::new(1),
     );
     let generations = 50u32;
