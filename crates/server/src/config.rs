@@ -81,7 +81,7 @@ impl Default for Settings {
         Self {
             population: 500,
             max_generations: 10_000,
-            speed_max: 100.0,
+            speed_max: 1000.0,
             parsimony: 0.003,
             max_depth: 6,
             tournament: 3,
