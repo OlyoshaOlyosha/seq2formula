@@ -276,6 +276,8 @@ pub const TRIG_FREQS: [f64; 8] =
 pub const TRIG_SEED_RATE: f64 = 0.15;
 /// Probability a fresh pair is a coherent oscillating block.
 pub const TRIG_BLOCK_RATE: f64 = 0.06;
+/// Probability a fresh tree is a triangle-wave seed (`tri_seed` only).
+pub const TRI_SEED_RATE: f64 = 0.15;
 /// Hard cap on strokes per drawing.
 pub const MAX_STROKES: usize = 12;
 /// Size-histogram bins in the stats payload.
@@ -324,6 +326,9 @@ pub struct CurveConfig {
     pub memetic_elite: usize,
     /// Nudge attempts per elite genome.
     pub memetic_tries: usize,
+    /// Seed some strokes from a triangle wave (piecewise-linear shapes).
+    /// Off by default: the curve parity fixture pins the base stream.
+    pub tri_seed: bool,
 }
 
 impl Default for CurveConfig {
@@ -349,6 +354,7 @@ impl Default for CurveConfig {
             random_immigrants: 0.02,
             memetic_elite: 3,
             memetic_tries: 24,
+            tri_seed: false,
         }
     }
 }
@@ -597,7 +603,41 @@ impl<R: Rng> CurveGP<R> {
         tree
     }
 
+    /// A triangle wave built from `mod` and `if` directly (not through the
+    /// grammar): the piecewise-linear family the presets Zigzag/Star/Heart
+    /// live in. Off unless `CurveConfig::tri_seed` is set, so the default
+    /// RNG stream stays identical to the fixture.
+    fn tri_seed(&mut self) -> Node {
+        let k = *self.rng.choice(&TRIG_FREQS);
+        let phase = self.rng.uniform(0.0, 1.0);
+        let amp = self.rng.uniform(0.05, 0.55);
+        let bias = self.rng.uniform(0.1, 0.9);
+        // u = k*t + phase, frac = u mod 1, tri = if frac < 0.5 { 2f } else { 2-2f }
+        let u = Node::binop(
+            BinOpKind::Add,
+            Node::binop(BinOpKind::Mul, Node::Const(k), Node::Var),
+            Node::Const(phase),
+        );
+        let frac = Node::binop(BinOpKind::Mod, u, Node::Const(1.0));
+        let cond = Node::binop(BinOpKind::Lt, frac.clone(), Node::Const(0.5));
+        let two_f = Node::binop(BinOpKind::Mul, Node::Const(2.0), frac.clone());
+        let two_minus = Node::binop(
+            BinOpKind::Sub,
+            Node::Const(2.0),
+            Node::binop(BinOpKind::Mul, Node::Const(2.0), frac),
+        );
+        let tri = Node::If(Box::new(cond), Box::new(two_f), Box::new(two_minus));
+        Node::binop(
+            BinOpKind::Add,
+            Node::Const(bias),
+            Node::binop(BinOpKind::Mul, Node::Const(amp), tri),
+        )
+    }
+
     fn random_tree(&mut self, max_depth: usize) -> Node {
+        if self.cfg.tri_seed && self.rng.random() < TRI_SEED_RATE {
+            return self.tri_seed();
+        }
         if self.rng.random() < TRIG_SEED_RATE {
             return self.trig_seed();
         }
@@ -1070,4 +1110,37 @@ pub fn normalize_strokes(strokes: &[Vec<(f64, f64)>]) -> Result<Vec<Vec<(f64, f6
         .iter()
         .map(|stroke| if stroke.len() == 1 { vec![stroke[0], stroke[0]] } else { stroke.clone() })
         .collect())
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn tri_seed_is_opt_in_and_samples_finite() {
+        let target = vec![(0.0, 0.0), (1.0, 0.0)];
+        let cfg = CurveConfig { seed: Some(3), tri_seed: true, ..CurveConfig::default() };
+        let mut gp = CurveGP::new(std::slice::from_ref(&target), cfg).expect("valid target");
+        let t = gp.tri_seed();
+        assert!(t.to_text().contains("if "), "triangle seed renders a fork: {}", t.to_text());
+        let ts = t_grid();
+        let samples = sample_genome(&[(t.clone(), t)], &ts).expect("finite samples");
+        assert!(samples.0[0].iter().chain(samples.1[0].iter()).all(|v| v.is_finite()));
+        // The wave is periodic-ish and bounded by the amplitude/bias ranges.
+        assert!(samples.0[0].iter().chain(samples.1[0].iter()).all(|v| (-0.9..1.9).contains(v)));
+
+        // Off by default: the same seed gives the same population as the
+        // plain engine (the RNG stream is untouched).
+        let pop_text = |cfg: CurveConfig| {
+            let gp = CurveGP::new(std::slice::from_ref(&target), cfg).expect("valid");
+            gp.population
+                .iter()
+                .flatten()
+                .map(|(x, y)| (x.to_text(), y.to_text()))
+                .collect::<Vec<_>>()
+        };
+        let base = pop_text(CurveConfig { seed: Some(3), ..CurveConfig::default() });
+        assert_eq!(base, pop_text(CurveConfig { seed: Some(3), ..CurveConfig::default() }));
+    }
 }

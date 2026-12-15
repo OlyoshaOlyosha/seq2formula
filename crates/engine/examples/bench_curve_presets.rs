@@ -104,8 +104,12 @@ fn main() {
     for (name, pts) in presets() {
         let mut solved = 0;
         for seed in 1..=SEEDS {
-            let cfg =
-                CurveConfig { seed: Some(seed), max_generations: gens, ..CurveConfig::default() };
+            let cfg = CurveConfig {
+                seed: Some(seed),
+                max_generations: gens,
+                tri_seed: std::env::var("TRI").is_ok_and(|v| v == "1"),
+                ..CurveConfig::default()
+            };
             let mut gp = CurveGP::new(std::slice::from_ref(&pts), cfg).expect("valid target");
             while !gp.done() && !gp.solved {
                 gp.step();
