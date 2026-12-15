@@ -151,6 +151,25 @@ pub fn batch_errors(xs: &[&[f64]], ys: &[&[f64]], target: &CurveTarget) -> (Vec<
     (d_ct, d_tc)
 }
 
+/// Least-squares line a + b*t through the points (horizontal a when the
+/// t values do not spread).
+fn least_squares(ts: &[f64], vs: &[f64]) -> (f64, f64) {
+    let n = ts.len() as f64;
+    let mt = ts.iter().sum::<f64>() / n;
+    let mv = vs.iter().sum::<f64>() / n;
+    let mut num = 0.0;
+    let mut den = 0.0;
+    for (&t, &v) in ts.iter().zip(vs) {
+        num += (t - mt) * (v - mv);
+        den += (t - mt) * (t - mt);
+    }
+    if den.abs() < 1e-12 {
+        return (mv, 0.0);
+    }
+    let b = num / den;
+    (mv - b * mt, b)
+}
+
 /// Jaggedness per curve: mean absolute second difference divided by mean
 /// absolute step, capped at 1. Feeds fitness only, never error/solve.
 ///
@@ -280,6 +299,9 @@ pub const TRIG_BLOCK_RATE: f64 = 0.06;
 pub const TRI_SEED_RATE: f64 = 0.15;
 /// Probability a fresh tree is a polyline seed (`poly_seed` only).
 pub const POLY_SEED_RATE: f64 = 0.15;
+/// Probability a fresh stroke pair is fitted to the target drawing
+/// (`fit_seed` only).
+pub const FIT_SEED_RATE: f64 = 0.1;
 /// Hard cap on strokes per drawing.
 pub const MAX_STROKES: usize = 12;
 /// Size-histogram bins in the stats payload.
@@ -335,6 +357,10 @@ pub struct CurveConfig {
     /// shapes such as zigzag, star and heart). Off by default: the curve
     /// parity fixture pins the base stream.
     pub poly_seed: bool,
+    /// Seed some stroke pairs from a piecewise-linear fit of the target
+    /// drawing itself. Off by default: the curve parity fixture pins the
+    /// base stream.
+    pub fit_seed: bool,
 }
 
 impl Default for CurveConfig {
@@ -362,6 +388,7 @@ impl Default for CurveConfig {
             memetic_tries: 24,
             tri_seed: false,
             poly_seed: false,
+            fit_seed: false,
         }
     }
 }
@@ -691,6 +718,54 @@ impl<R: Rng> CurveGP<R> {
         )
     }
 
+    /// A piecewise-linear fit of the target stroke: split the drawn points
+    /// (in drawing order, t = i / (n-1)) into a few contiguous segments and
+    /// least-squares a line a + b*t for each, then join them with nested
+    /// `If(t < break)`. Unlike the random polyline this uses the shape the
+    /// user actually drew, so sharp corners of star/heart are approximated
+    /// directly. Off unless `CurveConfig::fit_seed` is set, so the default
+    /// RNG stream stays identical to the fixture.
+    fn fit_seed(&mut self, stroke: usize) -> (Node, Node) {
+        let points = self.targets[stroke].points().to_vec();
+        let segments = 3 + self.rng.randbelow(4);
+        let x_tree = Self::fit_coord(&points, segments, |p| p.0);
+        let y_tree = Self::fit_coord(&points, segments, |p| p.1);
+        (x_tree, y_tree)
+    }
+
+    /// Fit one coordinate of a stroke as a piecewise-linear tree of `t`.
+    fn fit_coord(points: &[(f64, f64)], segments: usize, coord: fn((f64, f64)) -> f64) -> Node {
+        let n = points.len();
+        let ts: Vec<f64> = (0..n).map(|i| i as f64 / (n - 1) as f64).collect();
+        let vs: Vec<f64> = points.iter().map(|&p| coord(p)).collect();
+        // Balanced segment bounds over the index range.
+        let bounds: Vec<usize> = (0..=segments).map(|s| s * n / segments).collect();
+        let mut lines: Vec<(f64, f64)> = Vec::with_capacity(segments);
+        for s in 0..segments {
+            let lo = bounds[s];
+            let hi = bounds[s + 1].max(lo + 1).min(n);
+            let (a, b) = least_squares(&ts[lo..hi], &vs[lo..hi]);
+            lines.push((a, b));
+        }
+        let line = |(a, b): (f64, f64)| {
+            Node::binop(
+                BinOpKind::Add,
+                Node::Const(a),
+                Node::binop(BinOpKind::Mul, Node::Const(b), Node::Var),
+            )
+        };
+        let mut tree = line(lines[segments - 1]);
+        for s in (0..segments - 1).rev() {
+            let brk = ts[bounds[s + 1].min(n - 1)];
+            tree = Node::If(
+                Box::new(Node::binop(BinOpKind::Lt, Node::Var, Node::Const(brk))),
+                Box::new(line(lines[s])),
+                Box::new(tree),
+            );
+        }
+        tree
+    }
+
     fn random_tree(&mut self, max_depth: usize) -> Node {
         if self.cfg.tri_seed && self.rng.random() < TRI_SEED_RATE {
             return self.tri_seed();
@@ -733,7 +808,10 @@ impl<R: Rng> CurveGP<R> {
         (trees[0].clone(), trees[1].clone())
     }
 
-    fn random_pair(&mut self, max_depth: usize) -> (Node, Node) {
+    fn random_pair(&mut self, max_depth: usize, stroke: usize) -> (Node, Node) {
+        if self.cfg.fit_seed && self.rng.random() < FIT_SEED_RATE {
+            return self.fit_seed(stroke);
+        }
         if self.rng.random() < TRIG_BLOCK_RATE {
             return self.trig_block();
         }
@@ -741,7 +819,7 @@ impl<R: Rng> CurveGP<R> {
     }
 
     fn random_genome(&mut self, max_depth: usize) -> Vec<(Node, Node)> {
-        (0..self.targets.len()).map(|_| self.random_pair(max_depth)).collect()
+        (0..self.targets.len()).map(|i| self.random_pair(max_depth, i)).collect()
     }
 
     /// Whether the run hit the generation cap.
@@ -1189,6 +1267,39 @@ mod tests {
         assert!(samples.0[0].iter().chain(samples.1[0].iter()).all(|v| v.is_finite()));
         // The wave is periodic-ish and bounded by the amplitude/bias ranges.
         assert!(samples.0[0].iter().chain(samples.1[0].iter()).all(|v| (-0.9..1.9).contains(v)));
+
+        // Off by default: the same seed gives the same population as the
+        // plain engine (the RNG stream is untouched).
+        let pop_text = |cfg: CurveConfig| {
+            let gp = CurveGP::new(std::slice::from_ref(&target), cfg).expect("valid");
+            gp.population
+                .iter()
+                .flatten()
+                .map(|(x, y)| (x.to_text(), y.to_text()))
+                .collect::<Vec<_>>()
+        };
+        let base = pop_text(CurveConfig { seed: Some(3), ..CurveConfig::default() });
+        assert_eq!(base, pop_text(CurveConfig { seed: Some(3), ..CurveConfig::default() }));
+    }
+
+    #[test]
+    fn fit_seed_is_opt_in_and_follows_the_target() {
+        // A circle drawn as 64 points: the fit must track it far better than
+        // a random tree would, and stay finite.
+        let target: Vec<(f64, f64)> = (0..64)
+            .map(|i| {
+                let a = std::f64::consts::TAU * f64::from(i) / 63.0;
+                (0.5 + 0.3 * a.cos(), 0.5 + 0.3 * a.sin())
+            })
+            .collect();
+        let cfg = CurveConfig { seed: Some(3), fit_seed: true, ..CurveConfig::default() };
+        let mut gp = CurveGP::new(std::slice::from_ref(&target), cfg).expect("valid target");
+        let (x, y) = gp.fit_seed(0);
+        assert!(x.to_text().contains("if "), "the fit is piecewise: {}", x.to_text());
+        let ts = t_grid();
+        let samples = sample_genome(&[(x, y)], &ts).expect("finite samples");
+        let mean_err = batch_errors(&[&samples.0[0]], &[&samples.1[0]], &gp.targets[0]).0[0];
+        assert!(mean_err < 0.05, "the fit follows the circle, mean error {mean_err}");
 
         // Off by default: the same seed gives the same population as the
         // plain engine (the RNG stream is untouched).

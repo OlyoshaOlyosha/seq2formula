@@ -764,6 +764,7 @@ pub fn start(manager: &SharedManager, request: &RunRequest) -> Result<Value, Api
                 allowed_funcs: funcs.clone(),
                 allowed_consts: consts.clone(),
                 tri_seed: true,
+                fit_seed: true,
                 ..CurveConfig::default()
             };
             let curves: Vec<Vec<(f64, f64)>> = parsed.clone();
