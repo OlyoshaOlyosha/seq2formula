@@ -1082,6 +1082,7 @@ input[type="range"] {
   cursor: help;
 }
 .engine-neuro { color: var(--accent); border-color: var(--accent); }
+.engine-both { color: var(--positive); border-color: var(--positive); }
 
 .solved-text { color: var(--positive); }
 .amber-text { color: var(--amber); }

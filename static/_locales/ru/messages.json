@@ -261,6 +261,7 @@
  "Snap drawing to grid nodes: easier to draw a straight line": "Привязка рисования к узлам сетки: линию проще провести ровно",
  "Soften stroke corners while drawing (free-draw mode only)": "Смягчать углы штрихов при рисовании (только в свободном режиме)",
  "Solved": "Решённые",
+ "Solved by both engines, GP and Neuro": "Решено обоими движками: GP и Нейро",
  "Solved by the {0} engine": "Решено движком {0}",
  "Solved in 1 generation": "Решено за 1 поколение",
  "Solved in {0} generations": "Решено за {0} поколений",

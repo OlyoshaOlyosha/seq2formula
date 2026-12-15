@@ -2347,6 +2347,13 @@ async function loadLibrary() {
         eng.title = i18n.t("Solved by the {0} engine", h.engine === "neuro" ? "neuro" : "GP");
         result.appendChild(eng);
       }
+      if (Array.isArray(p.engines) && p.engines.length > 1) {
+        const both = document.createElement("span");
+        both.className = "engine-badge engine-both";
+        both.textContent = p.engines.map((e) => (e === "neuro" ? "Neuro" : "GP")).join(" + ");
+        both.title = i18n.t("Solved by both engines, GP and Neuro");
+        result.appendChild(both);
+      }
     } else {
       result.textContent = "—";
       result.style.color = "var(--faint)";

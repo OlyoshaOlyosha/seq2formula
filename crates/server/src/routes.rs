@@ -244,6 +244,7 @@ pub async fn post_autopilot(
 /// `GET /api/puzzles` - library with reference sizes and difficulty badges.
 pub async fn get_puzzles(State(manager): State<SharedManager>) -> Json<Value> {
     let history = manager.store.load("history.json", json!([]));
+    let engine_sets = engine_sets(history.as_array().map_or(&[], Vec::as_slice));
     let mut puzzles = manager.puzzles();
     let mut best_gens: Vec<(String, u64)> = Vec::new();
     for e in history.as_array().cloned().unwrap_or_default() {
@@ -289,6 +290,12 @@ pub async fn get_puzzles(State(manager): State<SharedManager>) -> Json<Value> {
         if let Some(o) = p.as_object_mut() {
             o.insert("ref_size".into(), json!(ref_size));
             o.insert("difficulty".into(), json!(difficulty));
+            let engines = engine_sets
+                .iter()
+                .find(|(k, _)| *k == key)
+                .map(|(_, e)| e.clone())
+                .unwrap_or_default();
+            o.insert("engines".into(), json!(engines));
         }
     }
     let curiosities = manager.store.load("curiosities.json", json!([]));
@@ -509,6 +516,36 @@ fn engine_counts(best: &[(String, Value)]) -> (u64, u64) {
         Some("neuro") => (gp, neuro + 1),
         _ => (gp, neuro),
     })
+}
+
+/// Per-sequence engines that solved it at least once, `seq_key -> ["gp",
+/// "neuro"]` in a fixed order. Unsolved entries and ones without an engine
+/// (older runs, curve runs) are ignored.
+fn engine_sets(history: &[Value]) -> Vec<(String, Vec<String>)> {
+    let mut sets: Vec<(String, Vec<String>)> = Vec::new();
+    for e in history {
+        if e.get("solved") != Some(&json!(true)) {
+            continue;
+        }
+        let (Some(key), Some(engine)) =
+            (e.get("seq_key").and_then(Value::as_str), e.get("engine").and_then(Value::as_str))
+        else {
+            continue;
+        };
+        if engine != "gp" && engine != "neuro" {
+            continue;
+        }
+        match sets.iter_mut().find(|(k, _)| k == key) {
+            Some((_, engines)) => {
+                if !engines.iter().any(|x| x == engine) {
+                    engines.push(engine.to_string());
+                    engines.sort();
+                }
+            }
+            None => sets.push((key.to_string(), vec![engine.to_string()])),
+        }
+    }
+    sets
 }
 
 /// The newest runs for the summary: `(puzzle or sequence, gens, time,
@@ -907,6 +944,25 @@ mod tests {
                 ("if".to_string(), 1),
                 ("neg".to_string(), 1),
                 ("sin".to_string(), 1),
+            ]
+        );
+    }
+
+    #[test]
+    fn engine_sets_group_the_solved_entries_by_sequence() {
+        let history = vec![
+            json!({"solved": true, "seq_key": "a", "engine": "gp"}),
+            json!({"solved": false, "seq_key": "a", "engine": "neuro"}),
+            json!({"solved": true, "seq_key": "a", "engine": "neuro"}),
+            json!({"solved": true, "seq_key": "a", "engine": "gp"}),
+            json!({"solved": true, "seq_key": "b", "engine": "neuro"}),
+            json!({"solved": true, "seq_key": "c"}),
+        ];
+        assert_eq!(
+            engine_sets(&history),
+            vec![
+                ("a".to_string(), vec!["gp".to_string(), "neuro".to_string()]),
+                ("b".to_string(), vec!["neuro".to_string()]),
             ]
         );
     }
