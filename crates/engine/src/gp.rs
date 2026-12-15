@@ -896,14 +896,6 @@ impl Portfolio<StdRng> {
 }
 
 impl<R: Rng> Portfolio<R> {
-    /// A portfolio over already-built engines (tests, or callers that bring
-    /// their own RNGs). Must not be empty.
-    #[must_use]
-    pub fn from_engines(engines: Vec<GPEngine<R>>) -> Self {
-        debug_assert!(!engines.is_empty());
-        Self { engines, winner: 0 }
-    }
-
     /// Rank of a population: a solved one always outranks an unsolved one,
     /// then the historical best fitness decides.
     fn rank(e: &GPEngine<R>) -> (bool, f64) {
@@ -1104,7 +1096,7 @@ mod tests {
         // Two populations with the same seed evolve identically: a tie.
         let a = GPEngine::new(seq.clone(), cfg.clone());
         let b = GPEngine::new(seq, cfg);
-        let mut portfolio = Portfolio::from_engines(vec![a, b]);
+        let mut portfolio = Portfolio { engines: vec![a, b], winner: 0 };
         for _ in 0..4 {
             portfolio.step();
         }

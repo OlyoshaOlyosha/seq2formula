@@ -575,7 +575,7 @@ pub async fn get_stats(State(manager): State<SharedManager>) -> Json<Value> {
         let avg = if gens.is_empty() {
             Value::Null
         } else {
-            json!(crate::manager::round(gens.iter().sum::<u64>() as f64 / gens.len() as f64, 1))
+            json!(engine::gp::py_round(gens.iter().sum::<u64>() as f64 / gens.len() as f64, 1))
         };
         let record = tier_best
             .iter()
@@ -709,7 +709,7 @@ pub async fn save_drawing(
         "name": body.name,
         "ts": crate::manager::now_iso(),
         "strokes": strokes.iter().map(|s| s.iter().map(|&(x, y)| {
-            json!([crate::manager::round(x, 6), crate::manager::round(y, 6)])
+            json!([engine::gp::py_round(x, 6), engine::gp::py_round(y, 6)])
         }).collect::<Vec<_>>()).collect::<Vec<_>>(),
     }));
     let keep = items.len().saturating_sub(limits::DRAWINGS_CAP);

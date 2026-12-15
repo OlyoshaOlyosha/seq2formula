@@ -22,9 +22,6 @@ pub use grammar::{PyRng, Rng, StdRng, special_value};
 pub use neuro::{NeuroConfig, NeuroEngine};
 pub use nodes::{BinOpKind, Node, UnaryFn};
 
-/// Version of the migration scaffold, not of the product.
-pub const SCAFFOLD_VERSION: &str = env!("CARGO_PKG_VERSION");
-
 #[cfg(test)]
 mod tests {
     use super::*;

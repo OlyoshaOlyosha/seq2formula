@@ -6,11 +6,12 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use engine::gp::py_round;
 use engine::grammar::{BINARY_OPS, CMP_OPS};
 use engine::neuro::DEFAULT_CONSTS as DEFAULT_NEURO_CONSTS;
 use engine::{
-    BinOpKind, CurveConfig, CurveGP, GPConfig, NeuroConfig, NeuroEngine, Node, Portfolio, Score,
-    StdRng, UnaryFn, special_value,
+    BinOpKind, CurveConfig, CurveGP, GPConfig, NeuroConfig, NeuroEngine, Portfolio, StdRng,
+    UnaryFn, special_value,
 };
 use serde_json::{Value, json};
 use tokio::sync::broadcast;
@@ -1098,10 +1099,10 @@ pub fn save_custom_best(manager: &SharedManager) {
             "formula": best.node.to_text(),
             "formula_ast": best.node.to_json(),
             "size": best.score.size,
-            "values": best.score.values.as_ref().map(|v| v.iter().map(|&x| round(x, 6)).collect::<Vec<_>>()),
-            "error": round(best.score.error, 6),
+            "values": best.score.values.as_ref().map(|v| v.iter().map(|&x| py_round(x, 6)).collect::<Vec<_>>()),
+            "error": py_round(best.score.error, 6),
             "generations": eng.generation,
-            "time_s": round(s.started_at.elapsed().as_secs_f64(), 3),
+            "time_s": py_round(s.started_at.elapsed().as_secs_f64(), 3),
             "settings": s.config_summary,
             "reference": s.custom_reference,
             "seed": eng.cfg.seed,
@@ -1150,12 +1151,6 @@ pub fn format_epoch_iso(secs: u64) -> String {
     format!("{y:04}-{m:02}-{d:02}T{:02}:{:02}:{:02}+00:00", rem / 3600, (rem % 3600) / 60, rem % 60)
 }
 
-/// Python `round(x, ndigits)`.
-#[must_use]
-pub fn round(value: f64, digits: usize) -> f64 {
-    engine::gp::py_round(value, digits)
-}
-
 /// Persist the finished run and announce the outcome.
 pub fn finalize(manager: &SharedManager) {
     let (entry, solved, mode, is_autopilot, has_queue, generation, shortest) = {
@@ -1199,7 +1194,7 @@ pub fn finalize(manager: &SharedManager) {
                             "generations".into(),
                             json!(solved_gen_plus.unwrap_or(generation)),
                         );
-                        o.insert("time_s".into(), json!(round(wall, 3)));
+                        o.insert("time_s".into(), json!(py_round(wall, 3)));
                         o.insert("settings".into(), s.config_summary.clone());
                         o.insert("seed".into(), json!(curve.cfg.seed));
                     }
@@ -1221,9 +1216,9 @@ pub fn finalize(manager: &SharedManager) {
                         "formula": best.node.to_text(),
                         "formula_ast": best.node.to_json(),
                         "size": best.score.size,
-                        "values": best.score.values.as_ref().map(|v| v.iter().map(|&x| round(x, 6)).collect::<Vec<_>>()),
+                        "values": best.score.values.as_ref().map(|v| v.iter().map(|&x| py_round(x, 6)).collect::<Vec<_>>()),
                         "generations": solved_gen_plus.unwrap_or(generation),
-                        "time_s": round(wall, 3),
+                        "time_s": py_round(wall, 3),
                         "settings": s.config_summary,
                         "reference": s.custom_reference,
                         "seed": eng.seed(),
@@ -1406,11 +1401,6 @@ pub fn hall_of_fame(manager: &SharedManager) -> Vec<Value> {
     });
     out
 }
-
-/// Score type alias used by the engine re-exports.
-pub type EngineScore = Score;
-/// Node type alias used by the engine re-exports.
-pub type EngineNode = Node;
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
