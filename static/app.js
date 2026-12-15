@@ -2294,6 +2294,8 @@ async function loadLibrary() {
     tr.dataset.ref = p.reference || "";
     tr.dataset.diff = p.difficulty || "unseen";
     tr.dataset.solved = h && h.solved ? "true" : "false";
+    tr.dataset.tier = String(p.tier || "");
+    tr.dataset.engine = h && h.engine ? h.engine : "";
 
     // Store plain text for the search filter (KaTeX renders math as spans,
     // making textContent useless for matching "2^n").
@@ -2699,6 +2701,8 @@ function highlightActiveRow() {
 
 function applyTableFilter() {
   const val = $("tableFilter").value;
+  const tier = $("tierFilter").value;
+  const engine = $("engineFilter").value;
   const isLibrary = !$("libraryTable").hidden;
   const table = isLibrary ? $("libraryTable") : $("mySeqTable");
   const rows = table.querySelectorAll("tbody tr");
@@ -2723,8 +2727,49 @@ function applyTableFilter() {
     if (val === "medium" && diff !== "medium") show = false;
     if (val === "hard" && diff !== "hard") show = false;
 
+    // Tier and engine filters: a row without the data (custom sequences,
+    // curiosities) only matches "all".
+    if (tier !== "all" && tr.dataset.tier !== tier) show = false;
+    if (engine !== "all") {
+      const rowEngine = isSolved ? (tr.dataset.engine || "gp") : "none";
+      if (rowEngine !== engine) show = false;
+    }
+
     tr.style.display = show ? "" : "none";
   });
+}
+
+// Filter choices persist across reloads; "all" is the default.
+const FILTER_STORAGE = { tableFilter: "seq2formula_filter",
+                         tierFilter: "seq2formula_tier",
+                         engineFilter: "seq2formula_engine" };
+
+function restoreFilters() {
+  for (const [id, key] of Object.entries(FILTER_STORAGE)) {
+    const saved = localStorage.getItem(key);
+    const el = $(id);
+    if (saved && [...el.options].some(o => o.value === saved)) el.value = saved;
+  }
+}
+
+function saveFilters() {
+  for (const [id, key] of Object.entries(FILTER_STORAGE)) {
+    localStorage.setItem(key, $(id).value);
+  }
+}
+
+// Long tables can be folded away with one button (or Enter/Space on it).
+const COLLAPSE_STORAGE = "seq2formula_collapsed";
+const COLLAPSIBLE_TABLES = ["libraryTable", "shapeTable", "mySeqTable", "curioTable", "curveCurioTable"];
+
+function setTablesCollapsed(collapsed) {
+  const btn = $("collapseTables");
+  btn.setAttribute("aria-expanded", String(!collapsed));
+  btn.textContent = i18n.t(collapsed ? "Expand tables" : "Collapse tables");
+  for (const id of COLLAPSIBLE_TABLES) {
+    $(id).closest(".table-scroll").style.display = collapsed ? "none" : "";
+  }
+  localStorage.setItem(COLLAPSE_STORAGE, collapsed ? "1" : "0");
 }
 
 function refreshAll() {
@@ -2800,6 +2845,13 @@ async function loadStats() {
     const chip = document.createElement("span");
     chip.className = "stats-tier";
     chip.dataset.tip = i18n.t("Used {0} times in the best solved formulas", o.count);
+    // Clicking an operator chip filters the tables by it.
+    chip.title = i18n.t("Filter the tables by this operator");
+    chip.style.cursor = "pointer";
+    chip.addEventListener("click", () => {
+      $("tableSearch").value = o.op;
+      $("tableSearch").dispatchEvent(new Event("input"));
+    });
     const name = document.createElement("span");
     name.className = "stats-tier-name";
     name.textContent = o.op;
@@ -3478,7 +3530,15 @@ function bindControls() {
     });
   });
 
-  $("tableFilter").addEventListener("change", applyTableFilter);
+  $("tableFilter").addEventListener("change", () => { saveFilters(); applyTableFilter(); });
+  $("tierFilter").addEventListener("change", () => { saveFilters(); applyTableFilter(); });
+  $("engineFilter").addEventListener("change", () => { saveFilters(); applyTableFilter(); });
+  restoreFilters();
+  // The button is a native <button>: Enter and Space toggle it.
+  $("collapseTables").addEventListener("click", () => {
+    setTablesCollapsed($("collapseTables").getAttribute("aria-expanded") === "true");
+  });
+  setTablesCollapsed(localStorage.getItem(COLLAPSE_STORAGE) === "1");
 
   // autopilot trigger
   $("autopilotBtn").addEventListener("click", async () => {

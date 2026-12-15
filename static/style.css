@@ -923,6 +923,20 @@ input[type="range"] {
 .terms-wrap { overflow-x: auto; }
 
 .terms-table, .table-scroll { overflow-x: auto; }
+
+.table-collapse {
+  margin: 0 0 8px;
+  padding: 3px 10px;
+  font: inherit;
+  font-size: var(--fs-small);
+  color: var(--muted);
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  cursor: pointer;
+}
+.table-collapse:hover { color: var(--foreground); border-color: var(--faint); }
+.table-collapse:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 .list-table {
   border-collapse: collapse;
   width: 100%;

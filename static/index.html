@@ -474,6 +474,20 @@
             <option value="medium">Medium only</option>
             <option value="hard">Hard only</option>
           </select>
+          <select id="tierFilter" class="input table-search" style="width: 90px;" title="Show only rows of one difficulty tier">
+            <option value="all">All tiers</option>
+            <option value="1">T1</option>
+            <option value="2">T2</option>
+            <option value="3">T3</option>
+            <option value="4">T4</option>
+            <option value="5">T5</option>
+          </select>
+          <select id="engineFilter" class="input table-search" style="width: 110px;" title="Show only rows solved by one engine">
+            <option value="all">All engines</option>
+            <option value="gp">GP</option>
+            <option value="neuro">Neuro</option>
+            <option value="none">Not solved</option>
+          </select>
           <button class="btn btn-positive" id="autopilotBtn" title="Run the search for every visible row in the current order">
             Autopilot
           </button>
@@ -485,6 +499,9 @@
         </div>
       </div>
       <div class="tab-body" id="tabBody">
+        <button type="button" class="table-collapse" id="collapseTables" aria-expanded="true" aria-controls="libraryTable shapeTable mySeqTable curioTable curveCurioTable">
+          Collapse tables
+        </button>
         <div class="table-scroll">
           <table class="list-table" id="libraryTable">
           <thead><tr><th>Sequence</th><th>Reference</th><th>Best result</th><th class="num">Error</th><th class="num">Generations</th></tr></thead>
