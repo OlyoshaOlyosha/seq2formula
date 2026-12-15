@@ -306,6 +306,8 @@ impl ApiError {
 }
 
 /// Mutable state of the single active run.
+// A state record, not a builder: its bools are independent flags.
+#[allow(clippy::struct_excessive_bools)]
 pub struct RunState {
     /// The engine, when a run exists.
     pub engine: Option<AnyEngine>,
@@ -351,6 +353,8 @@ pub struct RunState {
     pub autopilot_ops: Option<Vec<String>>,
     /// Best fitness per generation, decimated to at most `PROGRESS_CAP` points.
     pub progress: Vec<(u64, f64)>,
+    /// The run's outcome was already written by `finalize`.
+    pub finalized: bool,
 }
 
 impl RunState {
@@ -378,6 +382,7 @@ impl RunState {
             autopilot_gens: 0,
             autopilot_ops: None,
             progress: Vec::new(),
+            finalized: false,
         }
     }
 }
@@ -842,6 +847,9 @@ pub fn start(manager: &SharedManager, request: &RunRequest) -> Result<Value, Api
 
     let mut s = manager.lock();
     s.engine = Some(engine);
+    // Cancels the restore of a generation still running on a blocking
+    // thread for the previous run (see `loop_step`).
+    manager.run_id.fetch_add(1, Ordering::SeqCst);
     s.mode = request.mode;
     s.status = Status::Running;
     s.delay = 1.0 / request.speed;
@@ -857,6 +865,7 @@ pub fn start(manager: &SharedManager, request: &RunRequest) -> Result<Value, Api
     s.last_gen = None;
     s.finish_reason = None;
     s.progress.clear();
+    s.finalized = false;
     s.custom_reference.clone_from(&request.reference);
     s.config_summary = summary;
     drop(s);
@@ -872,13 +881,49 @@ pub fn ensure_loop(manager: &SharedManager) {
     }
 }
 
+/// Record a finished generation and put its engine back.
+///
+/// Returns `None` when a newer run was started while the generation ran:
+/// the old engine is then dropped instead of overwriting the new one.
+fn record_step(
+    manager: &SharedManager,
+    run_id: u64,
+    eng: AnyEngine,
+    mut payload: Value,
+    solved_now: bool,
+) -> Option<(Value, (bool, bool, bool, u64))> {
+    let mut s = manager.lock();
+    if manager.run_id.load(Ordering::SeqCst) != run_id {
+        return None;
+    }
+    if matches!(eng, AnyEngine::Neuro(_)) {
+        if let Value::Object(ref mut m) = payload {
+            m.insert("mode".into(), json!("neuro"));
+        }
+    }
+    s.last_gen = Some(payload.clone());
+    if let (Some(g), Some(f)) = (
+        payload.get("gen").and_then(Value::as_u64),
+        payload.get("best").and_then(|b| b.get("fitness")).and_then(Value::as_f64),
+    ) {
+        push_progress(&mut s.progress, g, f);
+    }
+    if solved_now {
+        s.solved_wall_time = Some(s.started_at.elapsed().as_secs_f64());
+    }
+    let done = eng.done();
+    let out = (done, s.continue_mode, s.is_autopilot, s.autopilot_gens);
+    s.engine = Some(eng);
+    Some((payload, out))
+}
+
 /// One paced step of the loop, split out so the loop stays readable.
 async fn loop_step(manager: &SharedManager, next_gen: &mut Option<Instant>) -> bool {
-    let (wants_step, delay, mut engine) = {
+    let (wants_step, delay, mut engine, run_id) = {
         let mut s = manager.lock();
         let wants = s.status == Status::Running || (s.step_once && s.status == Status::Paused);
         s.step_once = false;
-        (wants, s.delay, s.engine.take())
+        (wants, s.delay, s.engine.take(), manager.run_id.load(Ordering::SeqCst))
     };
     if !wants_step || engine.is_none() {
         *next_gen = None;
@@ -912,30 +957,14 @@ async fn loop_step(manager: &SharedManager, next_gen: &mut Option<Instant>) -> b
     let Ok((eng, payload, solved_now)) = handle.await else {
         return false;
     };
-    let mut payload = payload;
-    let (done, continue_mode, is_autopilot, autopilot_gens) = {
-        let mut s = manager.lock();
-        if matches!(eng, AnyEngine::Neuro(_)) {
-            if let Value::Object(ref mut m) = payload {
-                m.insert("mode".into(), json!("neuro"));
-            }
-        }
-        s.last_gen = Some(payload.clone());
-        if let (Some(g), Some(f)) = (
-            payload.get("gen").and_then(Value::as_u64),
-            payload.get("best").and_then(|b| b.get("fitness")).and_then(Value::as_f64),
-        ) {
-            push_progress(&mut s.progress, g, f);
-        }
-        if solved_now {
-            s.solved_wall_time = Some(s.started_at.elapsed().as_secs_f64());
-        }
-        let done = eng.done();
-        let cm = s.continue_mode;
-        let ap = s.is_autopilot;
-        let ag = s.autopilot_gens;
-        s.engine = Some(eng);
-        (done, cm, ap, ag)
+    let Some((payload, (done, continue_mode, is_autopilot, autopilot_gens))) =
+        record_step(manager, run_id, eng, payload, solved_now)
+    else {
+        // A new run was started while this generation ran on the blocking
+        // thread: the old engine must not overwrite the new one. The new
+        // run's loop is this loop, so keep it going.
+        *next_gen = None;
+        return true;
     };
     manager.broadcast(&payload);
     if manager.lock().status == Status::Finished {
@@ -1005,6 +1034,7 @@ pub fn stop(manager: &SharedManager, reason: &str, notify: bool) {
             // state for the next task.
             s.status = Status::Idle;
             s.engine = None;
+            s.finalized = false;
             s.finish_reason = None;
         } else {
             s.status = Status::Idle;
@@ -1155,6 +1185,10 @@ pub fn format_epoch_iso(secs: u64) -> String {
 pub fn finalize(manager: &SharedManager) {
     let (entry, solved, mode, is_autopilot, has_queue, generation, shortest) = {
         let mut s = manager.lock();
+        if s.finalized {
+            // stop() and the paced loop can both reach here for one run.
+            return;
+        }
         let Some(ref eng) = s.engine else { return };
         let solved = eng.solved();
         let mode = s.mode;
@@ -1232,6 +1266,7 @@ pub fn finalize(manager: &SharedManager) {
             _ => {}
         }
         s.status = Status::Finished;
+        s.finalized = true;
         s.finish_reason = Some(if solved {
             "solved".to_string()
         } else {
@@ -1418,6 +1453,54 @@ mod tests {
         assert_eq!(points.first().unwrap().0, 1);
         assert_eq!(points.last().unwrap(), &(250, 250.0));
         assert!(points.windows(2).all(|w| w[0].0 < w[1].0 && w[0].1 <= w[1].1));
+    }
+
+    #[test]
+    fn a_finished_step_does_not_overwrite_a_newer_run() {
+        // A generation of run 1 is still on the blocking thread when run 2
+        // is started; when it returns it must not replace run 2's engine.
+        let root = std::env::temp_dir();
+        let m = RunManager::new(Store::new(root.clone()), root);
+        let seq = vec![1.0, 2.0, 4.0, 8.0];
+        let cfg =
+            GPConfig { population: 20, max_generations: 5, seed: Some(1), ..GPConfig::default() };
+        let mut old = Portfolio::new(&seq, &cfg, 1);
+        let result = old.step();
+        let payload = result.payload();
+        let old_id = m.run_id.load(Ordering::SeqCst);
+        // run 2 starts: its engine is installed and the id moves on
+        let newer = Portfolio::new(&seq, &GPConfig { seed: Some(2), ..cfg }, 1);
+        m.lock().engine = Some(AnyEngine::Gp(newer));
+        m.run_id.fetch_add(1, Ordering::SeqCst);
+        assert!(record_step(&m, old_id, AnyEngine::Gp(old), payload, false).is_none());
+        assert_eq!(m.lock().engine.as_ref().map(AnyEngine::seed), Some(2));
+    }
+
+    #[test]
+    fn a_run_is_recorded_once_even_if_finalize_runs_twice() {
+        // stop() and the paced loop can both finalize one run (a stop that
+        // lands right after a step): history must get one entry, not two.
+        let dir = std::env::temp_dir().join(format!("seq2formula-finalize-{}", std::process::id()));
+        let m = RunManager::new(Store::new(dir.clone()), dir);
+        let target = vec![vec![(0.0, 0.0), (0.5, 0.5), (1.0, 1.0)]];
+        let cfg = engine::curve::CurveConfig {
+            population: 20,
+            max_generations: 2,
+            seed: Some(1),
+            ..engine::curve::CurveConfig::default()
+        };
+        let mut gp = engine::curve::CurveGP::new(&target, cfg).unwrap();
+        gp.step();
+        {
+            let mut s = m.lock();
+            s.mode = Mode::Curve;
+            s.status = Status::Running;
+            s.engine = Some(AnyEngine::Curve(gp));
+        }
+        finalize(&m);
+        finalize(&m);
+        let curves = m.store.load("curves.json", json!([]));
+        assert_eq!(curves.as_array().unwrap().len(), 1);
     }
 
     #[test]
