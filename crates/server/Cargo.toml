@@ -16,6 +16,10 @@ axum = { workspace = true, features = ["ws"] }
 tokio = { workspace = true }
 tower-http = { workspace = true }
 
+[dev-dependencies]
+# oneshot() for route-level tests without a socket
+tower = { version = "0.5", features = ["util"] }
+
 [[bin]]
 name = "seq2formula-server"
 path = "src/main.rs"
