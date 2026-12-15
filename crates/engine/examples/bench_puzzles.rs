@@ -53,7 +53,10 @@ fn gp_solved(p: &Value, expr_base: bool) -> usize {
         .filter(|&seed| {
             let cfg = GPConfig {
                 seed: Some(seed),
-                max_generations: GP_GENS,
+                max_generations: std::env::var("GENS")
+                    .ok()
+                    .and_then(|g| g.parse().ok())
+                    .unwrap_or(GP_GENS),
                 allowed_ops: Some(ops.clone()),
                 allowed_funcs: Some(funcs.clone()),
                 allowed_consts: Some(consts.clone()),
