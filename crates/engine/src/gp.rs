@@ -703,10 +703,12 @@ impl<R: Rng> GPEngine<R> {
             let entry = self.fresh_lineage(child, parents);
             offspring.push(entry);
         }
-        let mut population: Vec<Node> = elite.iter().map(|(n, _)| n.clone()).collect();
-        let mut lin_pop: Vec<Arc<Lineage>> = elite.iter().map(|(_, l)| Arc::clone(l)).collect();
-        population.extend(offspring.iter().map(|(n, _)| n.clone()));
-        lin_pop.extend(offspring.iter().map(|(_, l)| Arc::clone(l)));
+        let mut population: Vec<Node> = Vec::with_capacity(elite.len() + offspring.len());
+        let mut lin_pop: Vec<Arc<Lineage>> = Vec::with_capacity(elite.len() + offspring.len());
+        for (node, lin) in elite.into_iter().chain(offspring) {
+            population.push(node);
+            lin_pop.push(lin);
+        }
         (population, lin_pop)
     }
 
