@@ -414,6 +414,16 @@ fn operator_counts(best: &[(String, Value)]) -> Vec<(String, u64)> {
     out
 }
 
+/// Solved best entries per engine: `(gp, neuro)`. Entries written before the
+/// engine field existed count for neither.
+fn engine_counts(best: &[(String, Value)]) -> (u64, u64) {
+    best.iter().fold((0, 0), |(gp, neuro), (_, e)| match e.get("engine").and_then(Value::as_str) {
+        Some("gp") => (gp + 1, neuro),
+        Some("neuro") => (gp, neuro + 1),
+        _ => (gp, neuro),
+    })
+}
+
 /// `GET /api/stats` - library-wide summary from history.
 pub async fn get_stats(State(manager): State<SharedManager>) -> Json<Value> {
     let history = manager.store.load("history.json", json!([]));
@@ -501,6 +511,10 @@ pub async fn get_stats(State(manager): State<SharedManager>) -> Json<Value> {
         "solved": best.len(),
         "by_tier": by_tier,
         "records": clean,
+        "engines": {
+            "gp": engine_counts(&best).0,
+            "neuro": engine_counts(&best).1,
+        },
         "operators": operator_counts(&best)
             .into_iter()
             .map(|(op, count)| json!({"op": op, "count": count}))
@@ -762,6 +776,17 @@ mod tests {
                 ("sin".to_string(), 1),
             ]
         );
+    }
+
+    #[test]
+    fn engine_counts_only_known_engines() {
+        let best = vec![
+            ("a".to_string(), json!({"engine": "gp"})),
+            ("b".to_string(), json!({"engine": "neuro"})),
+            ("c".to_string(), json!({"engine": "gp"})),
+            ("d".to_string(), json!({})), // an entry from before the field
+        ];
+        assert_eq!(engine_counts(&best), (2, 1));
     }
 
     #[test]

@@ -989,6 +989,18 @@ input[type="range"] {
   font-weight: bold;
   cursor: help;
 }
+.engine-badge {
+  margin-left: 6px;
+  padding: 0 5px;
+  border-radius: 4px;
+  border: 1px solid var(--border);
+  color: var(--faint);
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  cursor: help;
+}
+.engine-neuro { color: var(--accent); border-color: var(--accent); }
 
 .solved-text { color: var(--positive); }
 .amber-text { color: var(--amber); }

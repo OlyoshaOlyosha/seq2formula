@@ -2326,6 +2326,13 @@ async function loadLibrary() {
       }
       
       bindPlotHover(tr, () => [h.sequence, h.values, h.progress, h.lineage]);
+      if (h.engine) {
+        const eng = document.createElement("span");
+        eng.className = `engine-badge engine-${h.engine}`;
+        eng.textContent = h.engine === "neuro" ? "Neuro" : "GP";
+        eng.title = i18n.t("Solved by the {0} engine", h.engine === "neuro" ? "neuro" : "GP");
+        result.appendChild(eng);
+      }
     } else {
       result.textContent = "—";
       result.style.color = "var(--faint)";
@@ -2768,6 +2775,23 @@ async function loadStats() {
     count.textContent = String(o.count);
     chip.append(name, count);
     ops.appendChild(chip);
+  }
+  const engines = $("statsEngines");
+  engines.innerHTML = "";
+  for (const [key, label] of [["gp", "GP"], ["neuro", "Neuro"]]) {
+    const count = (data.engines || {})[key] || 0;
+    if (!count) continue;
+    const chip = document.createElement("span");
+    chip.className = "stats-tier";
+    chip.dataset.tip = i18n.t("Sequences whose best formula came from the {0} engine", label);
+    const name = document.createElement("span");
+    name.className = "stats-tier-name";
+    name.textContent = label;
+    const num = document.createElement("span");
+    num.className = "num";
+    num.textContent = String(count);
+    chip.append(name, num);
+    engines.appendChild(chip);
   }
 }
 

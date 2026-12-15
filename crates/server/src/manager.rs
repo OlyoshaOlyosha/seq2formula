@@ -1229,6 +1229,7 @@ pub fn finalize(manager: &SharedManager) {
                         "seed": eng.seed(),
                         "progress": s.progress.iter().map(|&(g, f)| json!([g, f])).collect::<Vec<_>>(),
                         "lineage": eng.best_lineage(),
+                        "engine": if matches!(eng, AnyEngine::Neuro(_)) { "neuro" } else { "gp" },
                         "solved": true,
                     }));
                 }
