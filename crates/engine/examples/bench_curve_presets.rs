@@ -110,6 +110,7 @@ fn main() {
                 tri_seed: std::env::var("TRI").is_ok_and(|v| v == "1"),
                 poly_seed: std::env::var("POLY").is_ok_and(|v| v == "1"),
                 fit_seed: std::env::var("FIT").is_ok_and(|v| v == "1"),
+                sin_seed: std::env::var("SIN").is_ok_and(|v| v == "1"),
                 ..CurveConfig::default()
             };
             let mut gp = CurveGP::new(std::slice::from_ref(&pts), cfg).expect("valid target");

@@ -302,6 +302,8 @@ pub const POLY_SEED_RATE: f64 = 0.15;
 /// Probability a fresh stroke pair is fitted to the target drawing
 /// (`fit_seed` only).
 pub const FIT_SEED_RATE: f64 = 0.1;
+/// Share of stroke draws seeded by a sinusoid fitted to the target.
+pub const SIN_SEED_RATE: f64 = 0.1;
 /// Hard cap on strokes per drawing.
 pub const MAX_STROKES: usize = 12;
 /// Size-histogram bins in the stats payload.
@@ -309,6 +311,8 @@ pub const SIZE_HIST_BINS: usize = 20;
 
 /// Curve-mode configuration (mirrors Python's `CurveConfig`).
 #[derive(Debug, Clone)]
+// A config record: its bools are independent switches, not a state.
+#[allow(clippy::struct_excessive_bools)]
 pub struct CurveConfig {
     /// Population size.
     pub population: usize,
@@ -361,6 +365,10 @@ pub struct CurveConfig {
     /// drawing itself. Off by default: the curve parity fixture pins the
     /// base stream.
     pub fit_seed: bool,
+    /// Seed some stroke pairs from a sinusoid fitted to the target
+    /// drawing. Off by default: the curve parity fixture pins the base
+    /// stream.
+    pub sin_seed: bool,
 }
 
 impl Default for CurveConfig {
@@ -389,6 +397,7 @@ impl Default for CurveConfig {
             tri_seed: false,
             poly_seed: false,
             fit_seed: false,
+            sin_seed: false,
         }
     }
 }
@@ -766,6 +775,83 @@ impl<R: Rng> CurveGP<R> {
         tree
     }
 
+    /// A sinusoid fitted to the target stroke: for each coordinate the
+    /// frequency from `TRIG_FREQS` with the smallest residual, with
+    /// amplitude, phase and offset from a least-squares solve. A wave-like
+    /// drawing (the Wave preset) is one sinusoid per coordinate, which the
+    /// random trig seed has to guess. Off unless `CurveConfig::sin_seed` is
+    /// set, so the default RNG stream stays identical to the fixture.
+    fn sin_seed(&mut self, stroke: usize) -> (Node, Node) {
+        let points = self.targets[stroke].points().to_vec();
+        let x_tree = Self::fit_sin_coord(&points, |p| p.0);
+        let y_tree = Self::fit_sin_coord(&points, |p| p.1);
+        (x_tree, y_tree)
+    }
+
+    /// Fit one coordinate as `offset + radius*sin(freq*t + phase)`.
+    fn fit_sin_coord(points: &[(f64, f64)], coord: fn((f64, f64)) -> f64) -> Node {
+        let count = points.len();
+        let ts: Vec<f64> = (0..count).map(|i| i as f64 / (count - 1) as f64).collect();
+        let vs: Vec<f64> = points.iter().map(|&p| coord(p)).collect();
+        let nf = count as f64;
+        // (residual, frequency, sin weight, cos weight, offset)
+        let mut best = (f64::INFINITY, 0.0, 0.0, 0.0, 0.0);
+        for &freq in &TRIG_FREQS {
+            let (mut ss, mut sc, mut s1, mut cc, mut c1) = (0.0, 0.0, 0.0, 0.0, 0.0);
+            let (mut ys, mut yc, mut y1) = (0.0, 0.0, 0.0);
+            for (t, v) in ts.iter().zip(&vs) {
+                let sin_k = (freq * t).sin();
+                let cos_k = (freq * t).cos();
+                ss += sin_k * sin_k;
+                sc += sin_k * cos_k;
+                s1 += sin_k;
+                cc += cos_k * cos_k;
+                c1 += cos_k;
+                ys += v * sin_k;
+                yc += v * cos_k;
+                y1 += v;
+            }
+            // Cramer on the 3x3 normal equations for (a, b, c).
+            let det =
+                ss * (cc * nf - c1 * c1) - sc * (sc * nf - c1 * s1) + s1 * (sc * c1 - cc * s1);
+            if det.abs() < 1e-12 {
+                continue;
+            }
+            let a = (ys * (cc * nf - c1 * c1) - sc * (yc * nf - c1 * y1)
+                + s1 * (yc * c1 - cc * y1))
+                / det;
+            let b = (ss * (yc * nf - c1 * y1) - ys * (sc * nf - c1 * s1)
+                + s1 * (sc * y1 - yc * s1))
+                / det;
+            let c = (ss * (cc * y1 - yc * c1) - sc * (sc * y1 - yc * s1)
+                + ys * (sc * c1 - cc * s1))
+                / det;
+            // Residual via the normal equations: sum(v^2) - [a b c] . [ys yc y1].
+            let sum_v2: f64 = vs.iter().map(|v| v * v).sum();
+            let residual = sum_v2 - (a * ys + b * yc + c * y1);
+            if residual < best.0 {
+                best = (residual, freq, a, b, c);
+            }
+        }
+        let (_, freq, a, b, offset) = best;
+        let radius = a.hypot(b);
+        let phase = b.atan2(a);
+        let arg = Node::binop(
+            BinOpKind::Add,
+            Node::binop(BinOpKind::Mul, Node::Const(freq), Node::Var),
+            Node::Const(phase),
+        );
+        Node::binop(
+            BinOpKind::Add,
+            Node::Const(offset),
+            Node::binop(
+                BinOpKind::Mul,
+                Node::Const(radius),
+                Node::UnOp(crate::nodes::UnaryFn::Sin, Box::new(arg)),
+            ),
+        )
+    }
+
     fn random_tree(&mut self, max_depth: usize) -> Node {
         if self.cfg.tri_seed && self.rng.random() < TRI_SEED_RATE {
             return self.tri_seed();
@@ -811,6 +897,9 @@ impl<R: Rng> CurveGP<R> {
     fn random_pair(&mut self, max_depth: usize, stroke: usize) -> (Node, Node) {
         if self.cfg.fit_seed && self.rng.random() < FIT_SEED_RATE {
             return self.fit_seed(stroke);
+        }
+        if self.cfg.sin_seed && self.rng.random() < SIN_SEED_RATE {
+            return self.sin_seed(stroke);
         }
         if self.rng.random() < TRIG_BLOCK_RATE {
             return self.trig_block();
@@ -1313,6 +1402,25 @@ mod tests {
         };
         let base = pop_text(CurveConfig { seed: Some(3), ..CurveConfig::default() });
         assert_eq!(base, pop_text(CurveConfig { seed: Some(3), ..CurveConfig::default() }));
+    }
+
+    #[test]
+    fn sin_seed_fits_a_wave() {
+        // A wave drawn from one of the seed frequencies: the fit must track it.
+        let k = TRIG_FREQS[2];
+        let target: Vec<(f64, f64)> = (0..64)
+            .map(|i| {
+                let t = f64::from(i) / 63.0;
+                (t, 0.5 + 0.3 * (k * t).sin())
+            })
+            .collect();
+        let cfg = CurveConfig { seed: Some(3), sin_seed: true, ..CurveConfig::default() };
+        let mut gp = CurveGP::new(std::slice::from_ref(&target), cfg).expect("valid target");
+        let (x, y) = gp.sin_seed(0);
+        let ts = t_grid();
+        let samples = sample_genome(&[(x, y)], &ts).expect("finite samples");
+        let mean_err = batch_errors(&[&samples.0[0]], &[&samples.1[0]], &gp.targets[0]).0[0];
+        assert!(mean_err < 0.05, "the fit follows the wave, mean error {mean_err}");
     }
 
     #[test]
