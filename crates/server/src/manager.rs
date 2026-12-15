@@ -1142,9 +1142,14 @@ pub fn save_custom_best(manager: &SharedManager) {
     let history = manager.store.load("history.json", json!([]));
     let entries = history.as_array().cloned().unwrap_or_default();
     let key = entry.get("seq_key").cloned().unwrap_or(Value::Null);
-    let min_error = entries
-        .iter()
-        .filter(|h| h.get("seq_key") == Some(&key) && h.get("solved") == Some(&json!(false)))
+    let same_seq = entries.iter().filter(|h| h.get("seq_key") == Some(&key));
+    // A near miss is only interesting while the sequence is unsolved: once any
+    // run solved it, keep the solved entry and skip the custom one.
+    if same_seq.clone().any(|h| h.get("solved") == Some(&json!(true))) {
+        return;
+    }
+    let min_error = same_seq
+        .filter(|h| h.get("solved") == Some(&json!(false)))
         .filter_map(|h| h.get("error").and_then(Value::as_f64))
         .fold(f64::INFINITY, f64::min);
     if entry.get("error").and_then(Value::as_f64).unwrap_or(1.0) >= min_error {
@@ -1501,6 +1506,53 @@ mod tests {
         finalize(&m);
         let curves = m.store.load("curves.json", json!([]));
         assert_eq!(curves.as_array().unwrap().len(), 1);
+    }
+
+    #[test]
+    fn a_near_miss_is_not_saved_for_a_solved_sequence() {
+        let dir =
+            std::env::temp_dir().join(format!("seq2formula-custom-best-{}", std::process::id()));
+        let m = RunManager::new(Store::new(dir.clone()), dir);
+        let terms = vec![1.0, 2.0, 4.0, 8.0, 16.0];
+        let solved = json!({
+            "seq_key": crate::storage::seq_key(&terms),
+            "sequence": terms,
+            "solved": true,
+            "error": 0.0,
+        });
+        m.store.save("history.json", &json!([solved])).unwrap();
+        {
+            let mut s = m.lock();
+            s.terms = terms.clone();
+            let cfg = engine::GPConfig {
+                seed: Some(3),
+                max_generations: 5,
+                ..engine::GPConfig::default()
+            };
+            let mut gp = Portfolio::new(&terms, &cfg, 1);
+            gp.step();
+            s.engine = Some(AnyEngine::Gp(gp));
+        }
+        save_custom_best(&m);
+        let history = m.store.load("history.json", json!([]));
+        assert_eq!(history.as_array().unwrap().len(), 1, "solved sequence: no near-miss entry");
+
+        // An unsolved sequence still gets its near miss saved.
+        {
+            let mut s = m.lock();
+            s.terms = vec![3.0, 1.0, 4.0, 1.0, 5.0];
+            let cfg = engine::GPConfig {
+                seed: Some(3),
+                max_generations: 5,
+                ..engine::GPConfig::default()
+            };
+            let mut gp = Portfolio::new(&s.terms.clone(), &cfg, 1);
+            gp.step();
+            s.engine = Some(AnyEngine::Gp(gp));
+        }
+        save_custom_best(&m);
+        let history = m.store.load("history.json", json!([]));
+        assert_eq!(history.as_array().unwrap().len(), 2);
     }
 
     #[test]
