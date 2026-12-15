@@ -859,6 +859,51 @@ input[type="range"] {
 
 .stats-tier:hover::after { opacity: 1; }
 
+.stats-funnel { display: flex; flex-direction: column; gap: 4px; max-width: 520px; }
+
+.funnel-row {
+  position: relative;
+  cursor: help;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--fs-small);
+}
+
+.funnel-label { width: 24px; color: var(--muted); font-weight: 600; }
+
+.funnel-bar {
+  flex: 1;
+  height: 8px;
+  border-radius: 4px;
+  background: var(--border);
+  overflow: hidden;
+}
+
+.funnel-fill { display: block; height: 100%; background: var(--accent); }
+.funnel-fill.done { background: var(--positive); }
+
+.funnel-num { width: 48px; text-align: right; color: var(--faint); font-variant-numeric: tabular-nums; }
+
+.funnel-row::after {
+  content: attr(data-tip);
+  position: absolute;
+  bottom: calc(100% + 6px);
+  left: 32px;
+  z-index: 20;
+  background: var(--raised);
+  border: 1px solid var(--control);
+  border-radius: var(--radius-control);
+  padding: 6px 10px;
+  color: var(--muted);
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.12s ease;
+}
+
+.funnel-row:hover::after { opacity: 1; }
+
 /* uPlot theming */
 .uplot, .uplot *, .uplot *::before, .uplot *::after { box-sizing: border-box; }
 .uplot .title, .uplot .caption { display: none; }

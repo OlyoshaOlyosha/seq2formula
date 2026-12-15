@@ -2761,6 +2761,27 @@ async function loadStats() {
     cell.append(name, frac, gens);
     tiers.appendChild(cell);
   }
+  const funnel = $("statsFunnel");
+  funnel.innerHTML = "";
+  for (const f of data.funnel || []) {
+    const row = document.createElement("div");
+    row.className = "funnel-row";
+    row.dataset.tip = i18n.t("{0} never solved at this level", f.never);
+    const label = document.createElement("span");
+    label.className = "funnel-label";
+    label.textContent = TIER_LABELS[f.tier] || `T${f.tier}`;
+    const bar = document.createElement("span");
+    bar.className = "funnel-bar";
+    const fill = document.createElement("span");
+    fill.className = "funnel-fill" + (f.solved === f.total && f.total ? " done" : "");
+    fill.style.width = f.total ? `${Math.round((f.solved / f.total) * 100)}%` : "0%";
+    bar.appendChild(fill);
+    const num = document.createElement("span");
+    num.className = "funnel-num";
+    num.textContent = `${f.solved}/${f.total}`;
+    row.append(label, bar, num);
+    funnel.appendChild(row);
+  }
   const ops = $("statsOperators");
   ops.innerHTML = "";
   for (const o of data.operators || []) {

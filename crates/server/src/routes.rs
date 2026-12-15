@@ -424,6 +424,29 @@ fn engine_counts(best: &[(String, Value)]) -> (u64, u64) {
     })
 }
 
+/// Solved fraction per tier as a funnel row: `(tier, solved, total)`.
+/// `solved` counts library puzzles of the tier solved at least once.
+fn funnel_rows(puzzles: &[Value], solved_keys: &[String]) -> Vec<Value> {
+    (1..=5)
+        .map(|tier| {
+            let total = puzzles.iter().filter(|p| p.get("tier") == Some(&json!(tier))).count();
+            let solved = puzzles
+                .iter()
+                .filter(|p| p.get("tier") == Some(&json!(tier)))
+                .filter(|p| {
+                    p.get("terms").and_then(Value::as_array).is_some_and(|a| {
+                        let key = crate::storage::seq_key(
+                            &a.iter().filter_map(Value::as_f64).collect::<Vec<_>>(),
+                        );
+                        solved_keys.contains(&key)
+                    })
+                })
+                .count();
+            json!({"tier": tier, "solved": solved, "total": total, "never": total - solved})
+        })
+        .collect()
+}
+
 /// `GET /api/stats` - library-wide summary from history.
 pub async fn get_stats(State(manager): State<SharedManager>) -> Json<Value> {
     let history = manager.store.load("history.json", json!([]));
@@ -511,6 +534,7 @@ pub async fn get_stats(State(manager): State<SharedManager>) -> Json<Value> {
         "solved": best.len(),
         "by_tier": by_tier,
         "records": clean,
+        "funnel": funnel_rows(&puzzles, &best.iter().map(|(k, _)| k.clone()).collect::<Vec<_>>()),
         "engines": {
             "gp": engine_counts(&best).0,
             "neuro": engine_counts(&best).1,
@@ -776,6 +800,20 @@ mod tests {
                 ("sin".to_string(), 1),
             ]
         );
+    }
+
+    #[test]
+    fn funnel_counts_never_solved_puzzles_per_tier() {
+        let puzzles = vec![
+            json!({"tier": 1, "terms": [1, 2, 4]}),
+            json!({"tier": 1, "terms": [1, 3, 5]}),
+            json!({"tier": 2, "terms": [2, 4, 8]}),
+        ];
+        let solved = vec![crate::storage::seq_key(&[1.0, 2.0, 4.0])];
+        let rows = funnel_rows(&puzzles, &solved);
+        assert_eq!(rows[0], json!({"tier": 1, "solved": 1, "total": 2, "never": 1}));
+        assert_eq!(rows[1], json!({"tier": 2, "solved": 0, "total": 1, "never": 1}));
+        assert_eq!(rows[4], json!({"tier": 5, "solved": 0, "total": 0, "never": 0}));
     }
 
     #[test]
