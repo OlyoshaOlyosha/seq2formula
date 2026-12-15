@@ -957,12 +957,14 @@ mod tests {
             json!({"solved": true, "seq_key": "a", "engine": "gp"}),
             json!({"solved": true, "seq_key": "b", "engine": "neuro"}),
             json!({"solved": true, "seq_key": "c"}),
+            json!({"solved": true, "seq_key": "d", "engine": "gp"}),
         ];
         assert_eq!(
             engine_sets(&history),
             vec![
                 ("a".to_string(), vec!["gp".to_string(), "neuro".to_string()]),
                 ("b".to_string(), vec!["neuro".to_string()]),
+                ("d".to_string(), vec!["gp".to_string()]),
             ]
         );
     }

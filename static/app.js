@@ -2347,12 +2347,23 @@ async function loadLibrary() {
         eng.title = i18n.t("Solved by the {0} engine", h.engine === "neuro" ? "neuro" : "GP");
         result.appendChild(eng);
       }
-      if (Array.isArray(p.engines) && p.engines.length > 1) {
-        const both = document.createElement("span");
-        both.className = "engine-badge engine-both";
-        both.textContent = p.engines.map((e) => (e === "neuro" ? "Neuro" : "GP")).join(" + ");
-        both.title = i18n.t("Solved by both engines, GP and Neuro");
-        result.appendChild(both);
+      if (Array.isArray(p.engines) && p.engines.length > 0) {
+        const names = p.engines.map((e) => (e === "neuro" ? "Neuro" : "GP"));
+        const badge = document.createElement("span");
+        if (names.length > 1) {
+          badge.className = "engine-badge engine-both";
+          badge.textContent = names.join(" + ");
+          badge.title = i18n.t("Solved by both engines, GP and Neuro");
+        } else {
+          const only = p.engines[0] === "neuro" ? "neuro" : "gp";
+          badge.className = `engine-badge engine-${only}`;
+          badge.textContent = only === "neuro" ? i18n.t("Neuro only") : i18n.t("GP only");
+          badge.title =
+            only === "neuro"
+              ? i18n.t("Solved only by the Neuro engine")
+              : i18n.t("Solved only by the GP engine");
+        }
+        result.appendChild(badge);
       }
     } else {
       result.textContent = "—";
