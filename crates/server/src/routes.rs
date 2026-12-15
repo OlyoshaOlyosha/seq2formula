@@ -693,30 +693,25 @@ pub async fn save_drawing(
     let parsed =
         body.strokes.iter().map(|stroke| pairs(stroke, "point")).collect::<Result<Vec<_>, _>>()?;
     let strokes = validate_strokes(Some(&parsed))?;
-    let drawings = manager.store.load("curve_drawings.json", json!([]));
-    let mut items: Vec<Value> = drawings
-        .as_array()
-        .cloned()
-        .unwrap_or_default()
-        .into_iter()
-        .filter(|d| d.get("name").and_then(Value::as_str) != Some(body.name.as_str()))
-        .collect();
     let id = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |d| d.as_millis());
-    items.push(json!({
-        "id": id,
-        "name": body.name,
-        "ts": crate::manager::now_iso(),
-        "strokes": strokes.iter().map(|s| s.iter().map(|&(x, y)| {
-            json!([engine::gp::py_round(x, 6), engine::gp::py_round(y, 6)])
-        }).collect::<Vec<_>>()).collect::<Vec<_>>(),
-    }));
-    let keep = items.len().saturating_sub(limits::DRAWINGS_CAP);
-    items.drain(..keep);
+    let ts = crate::manager::now_iso();
     manager
         .store
-        .save("curve_drawings.json", &Value::Array(items))
+        .update_array("curve_drawings.json", |items| {
+            items.retain(|d| d.get("name").and_then(Value::as_str) != Some(body.name.as_str()));
+            items.push(json!({
+                "id": id,
+                "name": body.name,
+                "ts": ts,
+                "strokes": strokes.iter().map(|s| s.iter().map(|&(x, y)| {
+                    json!([engine::gp::py_round(x, 6), engine::gp::py_round(y, 6)])
+                }).collect::<Vec<_>>()).collect::<Vec<_>>(),
+            }));
+            let keep = items.len().saturating_sub(limits::DRAWINGS_CAP);
+            items.drain(..keep);
+        })
         .map_err(|e| ApiError { status: 500, message: e.to_string() })?;
     Ok(Json(json!({"ok": true})))
 }
@@ -726,20 +721,17 @@ pub async fn delete_drawing(
     State(manager): State<SharedManager>,
     Path(drawing_id): Path<i64>,
 ) -> Result<Json<Value>, ApiError> {
-    let drawings = manager.store.load("curve_drawings.json", json!([]));
-    let items = drawings.as_array().cloned().unwrap_or_default();
-    let rest: Vec<Value> = items
-        .iter()
-        .filter(|d| d.get("id").and_then(Value::as_i64) != Some(drawing_id))
-        .cloned()
-        .collect();
-    if rest.len() == items.len() {
+    let removed = manager
+        .store
+        .update_array("curve_drawings.json", |items| {
+            let before = items.len();
+            items.retain(|d| d.get("id").and_then(Value::as_i64) != Some(drawing_id));
+            items.len() != before
+        })
+        .map_err(|e| ApiError { status: 500, message: e.to_string() })?;
+    if !removed {
         return Err(ApiError::not_found("no such drawing"));
     }
-    manager
-        .store
-        .save("curve_drawings.json", &Value::Array(rest))
-        .map_err(|e| ApiError { status: 500, message: e.to_string() })?;
     Ok(Json(json!({"ok": true})))
 }
 
@@ -784,15 +776,15 @@ pub async fn save_seq_library(
         return Err(ApiError::unprocessable("name must be 1..60 characters"));
     }
     crate::manager::validate_terms(&body.terms)?;
-    let items =
-        manager.store.load("library.json", json!([])).as_array().cloned().unwrap_or_default();
     let id = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |d| i64::try_from(d.as_millis()).unwrap_or(i64::MAX));
-    let items = library_upsert(items, name, &body.terms, id, &crate::manager::now_iso());
+    let ts = crate::manager::now_iso();
     manager
         .store
-        .save("library.json", &Value::Array(items))
+        .update_array("library.json", |items| {
+            *items = library_upsert(std::mem::take(items), name, &body.terms, id, &ts);
+        })
         .map_err(|e| ApiError { status: 500, message: e.to_string() })?;
     Ok(Json(json!({"ok": true})))
 }
@@ -802,15 +794,19 @@ pub async fn delete_seq_library(
     State(manager): State<SharedManager>,
     Path(entry_id): Path<i64>,
 ) -> Result<Json<Value>, ApiError> {
-    let items =
-        manager.store.load("library.json", json!([])).as_array().cloned().unwrap_or_default();
-    let Some(rest) = library_remove(&items, entry_id) else {
-        return Err(ApiError::not_found("no such saved sequence"));
-    };
-    manager
+    let removed = manager
         .store
-        .save("library.json", &Value::Array(rest))
+        .update_array("library.json", |items| match library_remove(items, entry_id) {
+            Some(rest) => {
+                *items = rest;
+                true
+            }
+            None => false,
+        })
         .map_err(|e| ApiError { status: 500, message: e.to_string() })?;
+    if !removed {
+        return Err(ApiError::not_found("no such saved sequence"));
+    }
     Ok(Json(json!({"ok": true})))
 }
 
