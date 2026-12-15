@@ -278,6 +278,8 @@ pub const TRIG_SEED_RATE: f64 = 0.15;
 pub const TRIG_BLOCK_RATE: f64 = 0.06;
 /// Probability a fresh tree is a triangle-wave seed (`tri_seed` only).
 pub const TRI_SEED_RATE: f64 = 0.15;
+/// Probability a fresh tree is a polyline seed (`poly_seed` only).
+pub const POLY_SEED_RATE: f64 = 0.15;
 /// Hard cap on strokes per drawing.
 pub const MAX_STROKES: usize = 12;
 /// Size-histogram bins in the stats payload.
@@ -329,6 +331,10 @@ pub struct CurveConfig {
     /// Seed some strokes from a triangle wave (piecewise-linear shapes).
     /// Off by default: the curve parity fixture pins the base stream.
     pub tri_seed: bool,
+    /// Seed some strokes from a short random polyline (sharp piecewise-linear
+    /// shapes such as zigzag, star and heart). Off by default: the curve
+    /// parity fixture pins the base stream.
+    pub poly_seed: bool,
 }
 
 impl Default for CurveConfig {
@@ -355,6 +361,7 @@ impl Default for CurveConfig {
             memetic_elite: 3,
             memetic_tries: 24,
             tri_seed: false,
+            poly_seed: false,
         }
     }
 }
@@ -634,9 +641,62 @@ impl<R: Rng> CurveGP<R> {
         )
     }
 
+    /// A repeating random polyline of `t`: two breakpoints inside one period,
+    /// each segment a random line, so the shape has sharp corners (zigzag,
+    /// star, heart) that a smooth trig seed cannot make. Off unless
+    /// `CurveConfig::poly_seed` is set, so the default RNG stream stays
+    /// identical to the fixture.
+    fn poly_seed(&mut self) -> Node {
+        let k = *self.rng.choice(&TRIG_FREQS);
+        let phase = self.rng.uniform(0.0, 1.0);
+        let b1 = self.rng.uniform(0.2, 0.45);
+        let b2 = b1 + self.rng.uniform(0.2, 0.45);
+        // Segment lines: value at the breakpoint plus a slope from there.
+        let mut v = [0.0; 3];
+        let mut s = [0.0; 3];
+        for i in 0..3 {
+            v[i] = self.rng.uniform(0.1, 0.9);
+            s[i] = self.rng.uniform(-2.0, 2.0);
+        }
+        let frac = Node::binop(
+            BinOpKind::Mod,
+            Node::binop(
+                BinOpKind::Add,
+                Node::binop(BinOpKind::Mul, Node::Const(k), Node::Var),
+                Node::Const(phase),
+            ),
+            Node::Const(1.0),
+        );
+        let line = |from: f64, start: f64, slope: f64, frac: &Node| {
+            Node::binop(
+                BinOpKind::Add,
+                Node::Const(start),
+                Node::binop(
+                    BinOpKind::Mul,
+                    Node::Const(slope),
+                    Node::binop(BinOpKind::Sub, frac.clone(), Node::Const(from)),
+                ),
+            )
+        };
+        let last = line(b2, v[2], s[2], &frac);
+        let mid = Node::If(
+            Box::new(Node::binop(BinOpKind::Lt, frac.clone(), Node::Const(b2))),
+            Box::new(line(b1, v[1], s[1], &frac)),
+            Box::new(last),
+        );
+        Node::If(
+            Box::new(Node::binop(BinOpKind::Lt, frac.clone(), Node::Const(b1))),
+            Box::new(line(0.0, v[0], s[0], &frac)),
+            Box::new(mid),
+        )
+    }
+
     fn random_tree(&mut self, max_depth: usize) -> Node {
         if self.cfg.tri_seed && self.rng.random() < TRI_SEED_RATE {
             return self.tri_seed();
+        }
+        if self.cfg.poly_seed && self.rng.random() < POLY_SEED_RATE {
+            return self.poly_seed();
         }
         if self.rng.random() < TRIG_SEED_RATE {
             return self.trig_seed();
@@ -1142,5 +1202,18 @@ mod tests {
         };
         let base = pop_text(CurveConfig { seed: Some(3), ..CurveConfig::default() });
         assert_eq!(base, pop_text(CurveConfig { seed: Some(3), ..CurveConfig::default() }));
+    }
+
+    #[test]
+    fn poly_seed_is_opt_in_and_samples_finite() {
+        let target = vec![(0.0, 0.0), (1.0, 0.0)];
+        let cfg = CurveConfig { seed: Some(3), poly_seed: true, ..CurveConfig::default() };
+        let mut gp = CurveGP::new(std::slice::from_ref(&target), cfg).expect("valid target");
+        let t = gp.poly_seed();
+        assert!(t.to_text().contains("if "), "poly seed renders forks: {}", t.to_text());
+        let ts = t_grid();
+        let samples = sample_genome(&[(t.clone(), t)], &ts).expect("finite samples");
+        assert!(samples.0[0].iter().chain(samples.1[0].iter()).all(|v| v.is_finite()));
+        assert!(samples.0[0].iter().chain(samples.1[0].iter()).all(|v| (-3.0..4.0).contains(v)));
     }
 }
