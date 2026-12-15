@@ -362,7 +362,6 @@ impl<R: Rng> GPEngine<R> {
                 (simplified, score)
             })
             .collect();
-        self.population = scored.iter().map(|(n, _)| n.clone()).collect();
 
         // Stats come from the raw scores: the winner-take-all override
         // below would plunge the dashboard's mean fitness to -1.
@@ -436,19 +435,18 @@ impl<R: Rng> GPEngine<R> {
         }
 
         // Sort exactly once, after all fitness modifications (stable, like
-        // Python's sorted()). Sorting an index vector keeps the
-        // population's genealogy aligned with the same permutation.
-        let mut order: Vec<usize> = (0..scored.len()).collect();
-        order.sort_by(|&a, &b| {
-            scored[b]
-                .1
-                .fitness
-                .partial_cmp(&scored[a].1.fitness)
-                .unwrap_or(std::cmp::Ordering::Equal)
+        // Python's sorted()). Genealogy travels with the score, so one
+        // stable sort orders both.
+        let mut paired: Vec<(Node, Score, Arc<Lineage>)> = scored
+            .into_iter()
+            .zip(self.lin_pop.iter().cloned())
+            .map(|((n, s), l)| (n, s, l))
+            .collect();
+        paired.sort_by(|a, b| {
+            b.1.fitness.partial_cmp(&a.1.fitness).unwrap_or(std::cmp::Ordering::Equal)
         });
-        let lin_sorted: Vec<Arc<Lineage>> =
-            order.iter().map(|&i| Arc::clone(&self.lin_pop[i])).collect();
-        scored = order.iter().map(|&i| scored[i].clone()).collect();
+        let lin_sorted: Vec<Arc<Lineage>> = paired.iter().map(|(_, _, l)| Arc::clone(l)).collect();
+        let scored: Vec<(Node, Score)> = paired.into_iter().map(|(n, s, _)| (n, s)).collect();
         self.exact_pool = scored.iter().filter(|(_, sc)| sc.exact).cloned().collect();
 
         // Adaptive rates: while no new best appears, push mutation up and
