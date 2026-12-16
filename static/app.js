@@ -697,7 +697,12 @@ function showPlotPopover(evt, sequence, values, progress, lineage) {
       gen.textContent = `#${node.gen}`;
       label.append(gen);
       if (node.ast) renderKatex(label, astToLatex(node.ast), false);
-      else label.append(document.createTextNode(` ${node.text}`));
+      else {
+        // Old entries kept only the text: render it when it parses.
+        const tex = textToLatex(node.text);
+        if (tex) renderKatex(label, tex, false);
+        else label.append(document.createTextNode(` ${node.text}`));
+      }
       item.append(label);
       if (Array.isArray(node.parents) && node.parents.length) {
         const sub = document.createElement("ul");

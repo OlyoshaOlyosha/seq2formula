@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 
 const require = createRequire(import.meta.url);
-const { runAction, errorKey } = require("../static/logic.js");
+const { runAction, errorKey, textToLatex } = require("../static/logic.js");
 
 test("switching tasks stops a running or paused run", () => {
   assert.equal(runAction("running"), "stop");
@@ -44,4 +44,32 @@ test("fixed server errors map to themselves as keys", () => {
 test("an unknown message is left as it is", () => {
   assert.equal(errorKey("something else broke"), null);
   assert.equal(errorKey(undefined), null);
+});
+
+test("a stored formula text becomes LaTeX", () => {
+  assert.equal(textToLatex("n + 1"), "n + 1");
+  assert.equal(textToLatex("sqrt(n) + 1"), "\\sqrt{n} + 1");
+  assert.equal(textToLatex("prev * 2"), "a_{n-1} \\cdot 2");
+  assert.equal(textToLatex("n mod 3"), "n \\bmod 3");
+  assert.equal(textToLatex("2 ^ n / 2"), "\\frac{{2}^{n}}{2}");
+  assert.equal(textToLatex("abs(n - 3)!"), "\\left|n - 3\\right|!");
+});
+
+test("a piecewise text becomes a cases block", () => {
+  assert.equal(
+    textToLatex("if n > 3 then 1 else 0"),
+    "\\begin{cases}1 & \\text{if } n > 3 \\\\ 0 & \\text{otherwise}\\end{cases}",
+  );
+});
+
+test("the nested example from a lineage row parses", () => {
+  assert.equal(
+    textToLatex("n + n / n + n ^ 2 + n ^ 3"),
+    "n + \\frac{n}{n} + {n}^{2} + {n}^{3}",
+  );
+});
+
+test("unparseable text is reported as null", () => {
+  assert.equal(textToLatex("weird @@"), null);
+  assert.equal(textToLatex(""), null);
 });
