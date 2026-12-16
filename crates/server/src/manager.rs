@@ -1409,7 +1409,7 @@ pub fn next_autopilot_run(manager: &SharedManager) -> Result<Value, ApiError> {
             terms: item.terms,
             reference: item.reference,
             ops,
-            speed: 240.0,
+            speed: limits::SPEED_MAX,
             max_generations: Some(gens),
             ..RunRequest::default()
         },

@@ -12,6 +12,9 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 /// Caps and bounds shared with the Python server.
 pub mod limits {
+    /// Generations/s the pacing loop can be driven at (the speed slider's
+    /// upper bound and the request validation bound).
+    pub const SPEED_MAX: f64 = 1000.0;
     /// Solved runs kept in `history.json`.
     pub const HISTORY_CAP: usize = 500;
     /// Gallery entries kept across all runs in `curiosities.json`.

@@ -137,8 +137,11 @@ pub async fn post_run(
         }
     };
     let speed = b.speed.unwrap_or(limits::DEFAULT_GPS);
-    if !(0.5..=240.0).contains(&speed) {
-        return Err(ApiError::unprocessable("speed must be within 0.5..240"));
+    if !(0.5..=limits::SPEED_MAX).contains(&speed) {
+        return Err(ApiError::unprocessable(format!(
+            "speed must be within 0.5..{}",
+            limits::SPEED_MAX
+        )));
     }
     // Same bounds as the Python request model (pydantic Field checks).
     if b.population.is_some_and(|p| !(20..=2000).contains(&p)) {
@@ -204,8 +207,11 @@ pub async fn post_speed(
     State(manager): State<SharedManager>,
     Json(body): Json<SpeedBody>,
 ) -> Result<Json<Value>, ApiError> {
-    if !(0.5..=240.0).contains(&body.gps) {
-        return Err(ApiError::unprocessable("gps must be within 0.5..240"));
+    if !(0.5..=limits::SPEED_MAX).contains(&body.gps) {
+        return Err(ApiError::unprocessable(format!(
+            "gps must be within 0.5..{}",
+            limits::SPEED_MAX
+        )));
     }
     {
         let mut s = manager.lock();

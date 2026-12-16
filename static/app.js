@@ -1304,7 +1304,7 @@ function wireSavedDrawings() {
       if (opt) sel.value = opt.value;
       $("curveDelBtn").disabled = false;
       $("curveSaveName").value = "";
-    } catch (e) { alertErr(i18n.t("failed to save: ") + e.message); }
+    } catch (e) { alertErr(i18n.t("failed to save: ") + errText(e)); }
   });
   $("curveDelBtn").addEventListener("click", async () => {
     const opt = sel.selectedOptions[0];
@@ -1313,7 +1313,7 @@ function wireSavedDrawings() {
       const resp = await fetch(`/api/drawings/${opt.value}`, { method: "DELETE" });
       if (!resp.ok) throw new Error("HTTP " + resp.status);
       await loadSavedDrawings();
-    } catch (e) { alertErr(i18n.t("failed to delete: ") + e.message); }
+    } catch (e) { alertErr(i18n.t("failed to delete: ") + errText(e)); }
   });
 }
 
@@ -1863,7 +1863,7 @@ async function startCurveRun(event) {
     applyStatusMsg(status);
     scheduleCurveUpdate();
   } catch (e) {
-    alertErr(i18n.t("failed to start: ") + e.message);
+    alertErr(i18n.t("failed to start: ") + errText(e));
   } finally {
     btn.innerHTML = originalText;
     syncCurveUI();
@@ -2983,7 +2983,7 @@ async function startRun(event) {
   } else {
     let terms;
     try { terms = parseTerms($("seqInput").value); }
-    catch (e) { alertErr(e.message); return; }
+    catch (e) { alertErr(errText(e)); return; }
     const customRef = $("refInput").value.trim();
     body = { terms, speed: Number($("speedRange").value), ops: [...state.ops], reference: customRef || null, seed };
   }
@@ -3014,11 +3014,18 @@ async function startRun(event) {
     applyStatusMsg(status);
     scheduleChartUpdate();
   } catch (e) {
-    alertErr(i18n.t("failed to start: ") + e.message);
+    alertErr(i18n.t("failed to start: ") + errText(e));
   } finally {
     startBtn.innerHTML = originalText;
     startBtn.disabled = state.status === "running" || state.status === "paused";
   }
+}
+
+// Human-readable text of a thrown error: the server's detail when known,
+// translated through i18n; the raw message otherwise.
+function errText(e) {
+  const m = errorKey(e && e.message);
+  return m ? i18n.t(m.key, ...m.args) : (e && e.message) || String(e);
 }
 
 function alertErr(message) {
@@ -3027,7 +3034,7 @@ function alertErr(message) {
   for (const id of ["errorNote", "curveErrorNote"]) {
     const el = $(id);
     if (!el) continue;
-    el.textContent = message + "  (click to hide)";
+    el.textContent = message + i18n.t("  (click to hide)");
     el.hidden = false;
     el.onclick = () => { el.hidden = true; };
   }
@@ -3050,7 +3057,7 @@ async function control(action) {
       refreshAll();
     }
   }
-  catch (e) { alertErr(e.message); }
+  catch (e) { alertErr(errText(e)); }
 }
 
 async function setSpeed(gps) {
@@ -3168,7 +3175,7 @@ async function saveSettings(event) {
     applySpeedMax();
     flashSettingsMeta("saved — applies to the next runs");
   } catch (e) {
-    alertErr(i18n.t("failed to save settings: ") + e.message);
+    alertErr(i18n.t("failed to save settings: ") + errText(e));
   }
 }
 
@@ -3182,7 +3189,7 @@ async function resetSettings() {
     applySpeedMax();
     flashSettingsMeta("settings reset to their defaults");
   } catch (e) {
-    alertErr(i18n.t("failed to reset settings: ") + e.message);
+    alertErr(i18n.t("failed to reset settings: ") + errText(e));
   }
 }
 
@@ -3432,7 +3439,7 @@ function bindControls() {
       a.click();
       URL.revokeObjectURL(url);
     } catch (err) {
-      alertErr(i18n.t("failed to download drawings: ") + err.message);
+      alertErr(i18n.t("failed to download drawings: ") + errText(err));
     }
   });
   $("curveSeedInput").addEventListener("input", (e) => {
@@ -3637,7 +3644,7 @@ function bindControls() {
     try {
       await api("/api/autopilot", { items, gens, ops: [...state.ops] });
     } catch (err) {
-      alertErr(i18n.t("failed to start autopilot: ") + err.message);
+      alertErr(i18n.t("failed to start autopilot: ") + errText(err));
     }
   });
 
@@ -3650,7 +3657,7 @@ function bindControls() {
       $("libName").value = "";
       loadSavedSeqs();
     } catch (err) {
-      alertErr(i18n.t("failed to save the sequence: ") + err.message);
+      alertErr(i18n.t("failed to save the sequence: ") + errText(err));
     }
   });
 
@@ -3666,7 +3673,7 @@ function bindControls() {
       a.click();
       URL.revokeObjectURL(url);
     } catch (err) {
-      alertErr(i18n.t("failed to download history: ") + err.message);
+      alertErr(i18n.t("failed to download history: ") + errText(err));
     }
   });
 
