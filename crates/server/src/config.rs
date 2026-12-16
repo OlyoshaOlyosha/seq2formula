@@ -42,6 +42,9 @@ pub struct Settings {
     pub max_generations: u64,
     /// Upper bound of the dashboard speed slider (generations per second).
     pub speed_max: f64,
+    /// Speed the slider starts at (generations per second).
+    #[serde(default = "limit_speed")]
+    pub speed: f64,
     /// Parsimony penalty of the sequence engine.
     pub parsimony: f64,
     /// Maximum tree depth of the sequence engine.
@@ -76,12 +79,18 @@ fn one_population() -> usize {
     1
 }
 
+/// Serde default of the startup speed (the slider's initial position).
+fn limit_speed() -> f64 {
+    100.0
+}
+
 impl Default for Settings {
     fn default() -> Self {
         Self {
             population: 500,
             max_generations: 10_000,
             speed_max: 1000.0,
+            speed: 100.0,
             parsimony: 0.003,
             max_depth: 6,
             tournament: 3,

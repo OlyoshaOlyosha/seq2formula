@@ -17,6 +17,7 @@ const state = {
   charts: {},
   rafPending: false,
   raceLog: [],             // event feed entries, newest first
+  speedTouched: false,     // the user moved the speed slider this session
   lastGenNum: null,
   lastExactSize: Infinity,
   lastLoggedBest: null,
@@ -760,7 +761,7 @@ function renderTop(top) {
     const meta = document.createElement("span");
     meta.className = "race-meta num";
     meta.textContent = i18n.t("fit {0} · size {1}", fmtNum(item.fitness), item.size);
-    meta.title = "Fitness = 1 - error - size_penalty. Closer to 1.0 is better.";
+    meta.title = i18n.t("Fitness = 1 - error - size_penalty. Closer to 1.0 is better.");
     li.appendChild(meta);
     list.appendChild(li);
   });
@@ -820,14 +821,14 @@ function updateRaceLog(msg) {
       renderRaceLog();
     } else {
       pushLogEntry({
-        pre: "shock: fresh formulas mixed in",
+        pre: i18n.t("shock: fresh formulas mixed in"),
         cls: "log-shock",
       });
     }
   }
   state.wasShocking = msg.shock;
   if (msg.solved_now) {
-    pushLogEntry({ pre: "exact match found", cls: "log-solved" });
+    pushLogEntry({ pre: i18n.t("exact match found"), cls: "log-solved" });
   } else if (msg.solved && msg.best.exact && msg.best.size < state.lastExactSize) {
     pushLogEntry({
       pre: i18n.t("shrinking: a shorter formula —"), text: i18n.t("size {0}", msg.best.size),
@@ -840,13 +841,13 @@ function updateRaceLog(msg) {
     // a 100 gen/s run doesn't turn the feed into an unreadable blur.
     if (!state.lastLogGen || msg.gen - state.lastLogGen >= 10) {
       pushLogEntry({
-        pre: "new best:", latex: astToLatex(msg.best.ast),
+        pre: i18n.t("new best:"), latex: astToLatex(msg.best.ast),
         text: i18n.t("error {0}", fmtPercent(msg.best.error)),
       });
       state.lastLogGen = msg.gen;
     }
   } else if (msg.new_best && msg.best.exact && !msg.solved_now) {
-    pushLogEntry({ pre: "new best:", latex: astToLatex(msg.best.ast) });
+    pushLogEntry({ pre: i18n.t("new best:"), latex: astToLatex(msg.best.ast) });
   }
 }
 
@@ -915,7 +916,7 @@ function applySolved(msg) {
     }
   }
   pushLogEntry({
-    pre: "solved:", latex: msg.formula ? astToLatex(msg.formula) : null,
+    pre: i18n.t("solved:"), latex: msg.formula ? astToLatex(msg.formula) : null,
     text: i18n.t("{0} generations, {1}", msg.generations, fmtTime(msg.time_s)),
     cls: "log-solved",
   });
@@ -1689,20 +1690,20 @@ function updateCurveRaceLog(msg) {
       renderCurveLog();
     } else {
       pushCurveLogEntry({
-        pre: "shock: fresh pairs mixed in",
+        pre: i18n.t("shock: fresh pairs mixed in"),
         cls: "log-shock",
       });
     }
   }
   state.wasCurveShocking = msg.shock;
   if (msg.solved_now) {
-    pushCurveLogEntry({ pre: "threshold met (error < 2%)", cls: "log-solved" });
+    pushCurveLogEntry({ pre: i18n.t("threshold met (error < 2%)"), cls: "log-solved" });
   } else if (msg.new_best) {
     // throttle like Search: a 100 gen/s run must not blur the feed
     if (!state.lastCurveLogGen || msg.gen - state.lastCurveLogGen >= 10) {
       const multi = msg.best.x_text.length > 1;
       pushCurveLogEntry({
-        pre: multi ? "new best pairs:" : "new best pair:",
+        pre: multi ? i18n.t("new best pairs:") : i18n.t("new best pair:"),
         latex: `x(t)=${astToLatexT(astList(msg.best.x_ast)[0])},\\ y(t)=${astToLatexT(astList(msg.best.y_ast)[0])}`,
         text: i18n.t("error {0}", fmtPercent(msg.best.error))
           + (multi ? i18n.t(" · {0} strokes", msg.best.x_text.length) : ""),
@@ -3093,6 +3094,7 @@ const SETTING_FIELDS = [
   ["setPortfolio", "portfolio", "number"],
   ["setMaxGenerations", "max_generations", "number"],
   ["setSpeedMax", "speed_max", "number"],
+  ["setSpeed", "speed", "number"],
   ["setParsimony", "parsimony", "number"],
   ["setMaxDepth", "max_depth", "number"],
   ["setTournament", "tournament", "number"],
@@ -3134,6 +3136,13 @@ function applySpeedMax() {
   const slider = $("speedRange");
   const max = Math.round(state.settings.speed_max);
   slider.max = String(max);
+  // Start at the configured default speed until the user moves the slider.
+  const start = Math.min(Math.round(state.settings.speed ?? max), max);
+  if (!state.speedTouched && Number(slider.value) !== start) {
+    slider.value = String(start);
+    $("speedValue").textContent = i18n.t("{0} generations/s", start);
+    setSpeed(start);
+  }
   if (Number(slider.value) > max) {
     slider.value = String(max);
     $("speedValue").textContent = i18n.t("{0} generations/s", max);
@@ -3456,6 +3465,7 @@ function bindControls() {
   });
   let speedTimer = null;
   $("speedRange").addEventListener("input", (e) => {
+    state.speedTouched = true;
     $("speedValue").textContent = e.target.value + " generations/s";
     clearTimeout(speedTimer);
     speedTimer = setTimeout(() => setSpeed(Number(e.target.value)), 200);

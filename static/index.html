@@ -578,9 +578,14 @@
             <span class="field-hint">10–100000; an unsolved run ends exactly at this number</span>
           </label>
           <label class="field">
+            <span class="field-label">Start speed</span>
+            <input class="input" type="number" id="setSpeed" min="1" max="1000" step="1">
+            <span class="field-hint">generations/s the slider starts at when the page opens</span>
+          </label>
+          <label class="field">
             <span class="field-label">Max speed</span>
-            <input class="input" type="number" id="setSpeedMax" min="10" max="240" step="1">
-            <span class="field-hint">generations/s, the slider's upper bound (up to 240)</span>
+            <input class="input" type="number" id="setSpeedMax" min="10" max="1000" step="1">
+            <span class="field-hint">generations/s, the slider's upper bound</span>
           </label>
           <label class="field">
             <span class="field-label">Size penalty</span>

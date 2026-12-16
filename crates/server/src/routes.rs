@@ -878,8 +878,12 @@ pub async fn delete_seq_library(
 fn settings_json(settings: &crate::config::Settings) -> Value {
     let mut v = serde_json::to_value(settings).unwrap_or(json!({}));
     if let Some(o) = v.as_object_mut() {
-        let sm = settings.speed_max;
-        o.insert("speed_max".into(), if sm.fract() == 0.0 { json!(sm as i64) } else { json!(sm) });
+        for (key, value) in [("speed_max", settings.speed_max), ("speed", settings.speed)] {
+            o.insert(
+                key.into(),
+                if value.fract() == 0.0 { json!(value as i64) } else { json!(value) },
+            );
+        }
     }
     v
 }
