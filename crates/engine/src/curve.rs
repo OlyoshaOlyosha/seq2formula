@@ -170,6 +170,46 @@ fn least_squares(ts: &[f64], vs: &[f64]) -> (f64, f64) {
     (mv - b * mt, b)
 }
 
+/// Fit a spiral `(a + b*t)*cos(c + d*t)` / `(a + b*t)*sin(c + d*t)`: the
+/// radius and the angle are linear in t, and the centre is refined each
+/// round because the mean point of a spiral is not its centre.
+fn fit_spiral(points: &[(f64, f64)], ts: &[f64], mut cx: f64, mut cy: f64) -> (f64, f64, f64, f64) {
+    let nf = points.len() as f64;
+    let mut fit = (0.0, 0.0, 0.0, 0.0);
+    for _ in 0..5 {
+        // Unwrap the angle around the centre so several turns become a line.
+        let mut thetas: Vec<f64> = Vec::with_capacity(points.len());
+        for p in points {
+            let mut th = (p.1 - cy).atan2(p.0 - cx);
+            if let Some(&last) = thetas.last() {
+                while th - last > std::f64::consts::PI {
+                    th -= std::f64::consts::TAU;
+                }
+                while th - last < -std::f64::consts::PI {
+                    th += std::f64::consts::TAU;
+                }
+            }
+            thetas.push(th);
+        }
+        let radii: Vec<f64> =
+            points.iter().map(|p| ((p.0 - cx).powi(2) + (p.1 - cy).powi(2)).sqrt()).collect();
+        let (r0, r1) = least_squares(ts, &radii);
+        let (a0, a1) = least_squares(ts, &thetas);
+        fit = (r0, r1, a0, a1);
+        // Best centre for this model: the mean of the residuals.
+        let (mut sx, mut sy) = (0.0, 0.0);
+        for (t, p) in ts.iter().zip(points) {
+            let r = r0 + r1 * t;
+            let a = a0 + a1 * t;
+            sx += p.0 - r * a.cos();
+            sy += p.1 - r * a.sin();
+        }
+        cx = sx / nf;
+        cy = sy / nf;
+    }
+    fit
+}
+
 /// Jaggedness per curve: mean absolute second difference divided by mean
 /// absolute step, capped at 1. Feeds fitness only, never error/solve.
 ///
@@ -304,6 +344,8 @@ pub const POLY_SEED_RATE: f64 = 0.15;
 pub const FIT_SEED_RATE: f64 = 0.1;
 /// Share of stroke draws seeded by a sinusoid fitted to the target.
 pub const SIN_SEED_RATE: f64 = 0.1;
+/// Share of stroke draws seeded by a spiral fitted to the target.
+pub const SPIRAL_SEED_RATE: f64 = 0.15;
 /// Hard cap on strokes per drawing.
 pub const MAX_STROKES: usize = 12;
 /// Size-histogram bins in the stats payload.
@@ -369,6 +411,10 @@ pub struct CurveConfig {
     /// drawing. Off by default: the curve parity fixture pins the base
     /// stream.
     pub sin_seed: bool,
+    /// Seed some stroke pairs from a spiral fitted to the target drawing
+    /// (a radius growing with the angle). Off by default: the curve parity
+    /// fixture pins the base stream.
+    pub spiral_seed: bool,
 }
 
 impl Default for CurveConfig {
@@ -398,6 +444,7 @@ impl Default for CurveConfig {
             poly_seed: false,
             fit_seed: false,
             sin_seed: false,
+            spiral_seed: false,
         }
     }
 }
@@ -788,6 +835,49 @@ impl<R: Rng> CurveGP<R> {
         (x_tree, y_tree)
     }
 
+    /// A spiral fitted to the target stroke: the radius and the unwrapped
+    /// angle around the stroke's center are each a line in `t`, so the pair
+    /// is `(a + b*t)*cos(c + d*t)` and `(a + b*t)*sin(c + d*t)`. A spiral
+    /// closes on itself in the drawing but not in `t`, which a plain
+    /// sinusoid per coordinate cannot express. Off unless
+    /// `CurveConfig::spiral_seed` is set.
+    fn spiral_seed(&mut self, stroke: usize) -> (Node, Node) {
+        let points = self.targets[stroke].points().to_vec();
+        let count = points.len();
+        if count < 3 {
+            return (Node::Var, Node::Var);
+        }
+        let nf = count as f64;
+        let ts: Vec<f64> = (0..count).map(|i| i as f64 / (count - 1) as f64).collect();
+        let cx = points.iter().map(|p| p.0).sum::<f64>() / nf;
+        let cy = points.iter().map(|p| p.1).sum::<f64>() / nf;
+        let (r0, r1, a0, a1) = fit_spiral(&points, &ts, cx, cy);
+        let line = |a: f64, b: f64| {
+            Node::binop(
+                BinOpKind::Add,
+                Node::Const(a),
+                Node::binop(BinOpKind::Mul, Node::Const(b), Node::Var),
+            )
+        };
+        let radius = line(r0, r1);
+        let angle = line(a0, a1);
+        let x = Node::binop(
+            BinOpKind::Add,
+            Node::Const(cx),
+            Node::binop(
+                BinOpKind::Mul,
+                radius.clone(),
+                Node::UnOp(UnaryFn::Cos, Box::new(angle.clone())),
+            ),
+        );
+        let y = Node::binop(
+            BinOpKind::Add,
+            Node::Const(cy),
+            Node::binop(BinOpKind::Mul, radius, Node::UnOp(UnaryFn::Sin, Box::new(angle))),
+        );
+        (x, y)
+    }
+
     /// Fit one coordinate as `offset + radius*sin(freq*t + phase)`.
     fn fit_sin_coord(points: &[(f64, f64)], coord: fn((f64, f64)) -> f64) -> Node {
         let count = points.len();
@@ -900,6 +990,9 @@ impl<R: Rng> CurveGP<R> {
         }
         if self.cfg.sin_seed && self.rng.random() < SIN_SEED_RATE {
             return self.sin_seed(stroke);
+        }
+        if self.cfg.spiral_seed && self.rng.random() < SPIRAL_SEED_RATE {
+            return self.spiral_seed(stroke);
         }
         if self.rng.random() < TRIG_BLOCK_RATE {
             return self.trig_block();
@@ -1421,6 +1514,29 @@ mod tests {
         let samples = sample_genome(&[(x, y)], &ts).expect("finite samples");
         let mean_err = batch_errors(&[&samples.0[0]], &[&samples.1[0]], &gp.targets[0]).0[0];
         assert!(mean_err < 0.05, "the fit follows the wave, mean error {mean_err}");
+    }
+
+    #[test]
+    fn spiral_seed_follows_a_spiral() {
+        // Two and a half turns with a growing radius: the fit must track it.
+        // The target uses the same t grid as the genome samples, so the
+        // pointwise error compares like with like.
+        use std::f64::consts::TAU;
+        let ts = t_grid();
+        let target: Vec<(f64, f64)> = ts
+            .iter()
+            .map(|&t| {
+                let r = 0.08 + 0.35 * t;
+                let a = 2.5 * TAU * t;
+                (0.5 + r * a.cos(), 0.5 + r * a.sin())
+            })
+            .collect();
+        let cfg = CurveConfig { seed: Some(3), spiral_seed: true, ..CurveConfig::default() };
+        let mut gp = CurveGP::new(std::slice::from_ref(&target), cfg).expect("valid target");
+        let (x, y) = gp.spiral_seed(0);
+        let samples = sample_genome(&[(x, y)], &ts).expect("finite samples");
+        let mean_err = batch_errors(&[&samples.0[0]], &[&samples.1[0]], &gp.targets[0]).0[0];
+        assert!(mean_err < 0.05, "the fit follows the spiral, mean error {mean_err}");
     }
 
     #[test]
