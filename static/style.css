@@ -1080,9 +1080,19 @@ button.stats-tier:focus-visible {
   padding-left: 8px;
 }
 .ref-badge {
+  margin-left: 6px;
+  padding: 0 5px;
+  border-radius: 4px;
+  border: 1px solid var(--positive);
   color: var(--positive);
-  font-weight: bold;
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
   cursor: help;
+}
+.lineage-gen {
+  margin-right: 4px;
+  color: var(--faint);
 }
 .near-miss {
   margin: 2px 0 0 14px;

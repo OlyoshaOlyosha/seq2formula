@@ -692,7 +692,12 @@ function showPlotPopover(evt, sequence, values, progress, lineage) {
       const item = document.createElement("li");
       const label = document.createElement("span");
       label.className = "lineage-label";
-      label.textContent = `#${node.gen} ${node.text}`;
+      const gen = document.createElement("span");
+      gen.className = "lineage-gen";
+      gen.textContent = `#${node.gen}`;
+      label.append(gen);
+      if (node.ast) renderKatex(label, astToLatex(node.ast), false);
+      else label.append(document.createTextNode(` ${node.text}`));
       item.append(label);
       if (Array.isArray(node.parents) && node.parents.length) {
         const sub = document.createElement("ul");

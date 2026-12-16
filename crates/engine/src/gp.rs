@@ -152,6 +152,7 @@ impl Best {
 pub struct Lineage {
     pub generation: u64,
     pub text: String,
+    pub ast: Node,
     pub parents: Vec<Arc<Lineage>>,
 }
 
@@ -176,7 +177,8 @@ impl Lineage {
                     parents.push(walk(p, depth + 1, left));
                 }
             }
-            json!({ "gen": node.generation, "text": node.text, "parents": parents })
+            json!({ "gen": node.generation, "text": node.text, "ast": node.ast.to_json(),
+                    "parents": parents })
         }
         let mut left = MAX_LINEAGE_NODES;
         walk(self, 0, &mut left)
@@ -303,7 +305,14 @@ impl<R: Rng> GPEngine<R> {
         );
         let lin_pop: Vec<Arc<Lineage>> = population
             .iter()
-            .map(|n| Arc::new(Lineage { generation: 0, text: n.to_text(), parents: Vec::new() }))
+            .map(|n| {
+                Arc::new(Lineage {
+                    generation: 0,
+                    text: n.to_text(),
+                    ast: n.clone(),
+                    parents: Vec::new(),
+                })
+            })
             .collect();
         let current_window = cfg.stagnation_window;
         Self {
@@ -713,7 +722,12 @@ impl<R: Rng> GPEngine<R> {
     }
 
     fn fresh_lineage(&self, node: Node, parents: Vec<Arc<Lineage>>) -> (Node, Arc<Lineage>) {
-        let lin = Arc::new(Lineage { generation: self.generation, text: node.to_text(), parents });
+        let lin = Arc::new(Lineage {
+            generation: self.generation,
+            text: node.to_text(),
+            ast: node.clone(),
+            parents,
+        });
         (node, lin)
     }
 
@@ -734,6 +748,7 @@ impl<R: Rng> GPEngine<R> {
                 Arc::new(Lineage {
                     generation: self.generation,
                     text: exact[idx].0.to_text(),
+                    ast: exact[idx].0.clone(),
                     parents: Vec::new(),
                 }),
             );
@@ -746,6 +761,7 @@ impl<R: Rng> GPEngine<R> {
                         Arc::new(Lineage {
                             generation: self.generation,
                             text: node.to_text(),
+                            ast: node.clone(),
                             parents: Vec::new(),
                         }),
                     );
@@ -996,12 +1012,17 @@ mod tests {
 
     #[test]
     fn lineage_json_stays_bounded() {
-        let mut node =
-            Arc::new(Lineage { generation: 0, text: "n".to_string(), parents: Vec::new() });
+        let mut node = Arc::new(Lineage {
+            generation: 0,
+            text: "n".to_string(),
+            ast: Node::Var,
+            parents: Vec::new(),
+        });
         for g in 1..100 {
             node = Arc::new(Lineage {
                 generation: g,
                 text: format!("n + {g}"),
+                ast: Node::binop(crate::nodes::BinOpKind::Add, Node::Var, Node::Const(g as f64)),
                 parents: vec![Arc::clone(&node)],
             });
         }
