@@ -3,10 +3,27 @@
 All notable changes to this project are documented here. Format based on
 [Keep a Changelog](https://keepachangelog.com); versions follow semver.
 
-## Unreleased
+## v2.2.0 - 2026-12-16
+
+### Added
+- Curve seeds fitted to the drawing: a piecewise-linear fit and a sinusoid, both opt-in and enabled in the server. On the preset benchmark Line, Angle, Circle, Wave, Zigzag and Heart now solve 9/9 (before only Line did, the rest 0-2 of 9); Spiral and Star stay 0/9.
+- Results analytics: each solved sequence is attributed to its engine, a per-tier difficulty funnel, the closest near-miss formula for unsolved puzzles, the last five runs in the summary, and GP / Neuro / "GP + Neuro" badges per puzzle.
+- Tier and engine filters for the results tables, foldable tables, and a remembered choice across reloads.
+- The speed cap is now 1000 generations/s (the engine does about 550).
+- Adaptive GP rates: mutation rises and crossover falls while a run stagnates.
 
 ### Changed
 - The neuro engine can now build `n^n` and `(expr)^n` whenever the power operator is enabled, not only when a function such as sqrt is: the funcs-empty T5 puzzles go from 26/81 to 39/81 solved (9 seeds). The neuro snapshot fixture was re-recorded from this engine, since the Python reference it came from no longer exists.
+- The results summary is grouped into Difficulty, Engines and Operators sections; its chips are buttons that work from the keyboard (an engine chip sets the engine filter).
+
+### Fixed
+- Starting a run while a generation was in flight could lose the new run.
+- A run could be recorded in the history twice when stop landed around a finished step.
+- Data files are written atomically and read-modify-writes are serialized; a corrupt file is moved aside instead of being overwritten with an empty one.
+- A near miss is no longer saved for an already solved sequence.
+
+### Performance
+- Two full-population clones per GP generation removed, and the new population moves out of breeding instead of being cloned: about +10% generations per second.
 
 ## v2.1.0 - 2026-12-14
 
