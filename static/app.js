@@ -22,6 +22,7 @@ const state = {
   lastExactSize: Infinity,
   lastLoggedBest: null,
   lastRunSolved: false,
+  portfolioSize: 1,        // engines in the last portfolio generation
   ops: new Set(["+", "-", "*", "/", "^"]),  // enabled binary operators
   settings: null,          // engine knobs from /api/settings (Settings tab)
   settingDefaults: null,
@@ -495,6 +496,7 @@ function applyGen(msg) {
   const uniqueCount = Math.round(s.diversity * msg.population);
   $("kpiDiversity").textContent = `${fmtPercent(s.diversity)} (${uniqueCount})`;
   const pf = msg.portfolio;
+  state.portfolioSize = pf && pf.size ? pf.size : 1;
   const pfCard = $("kpiPortfolioCard");
   if (pf && pf.size > 1) {
     pfCard.hidden = false;
@@ -928,6 +930,15 @@ function applySolved(msg) {
   pushLogEntry({
     pre: i18n.t("solved:"), latex: msg.formula ? astToLatex(msg.formula) : null,
     text: i18n.t("{0} generations, {1}", msg.generations, fmtTime(msg.time_s)),
+    cls: "log-solved",
+  });
+  // The log stops with the run: say what the search covered and that the
+  // search can go on, so it does not just look frozen.
+  const pop = state.settings ? state.settings.population : 0;
+  const summary = searchSummary(msg.generations, pop, state.portfolioSize);
+  pushLogEntry({
+    pre: i18n.t("search summary:"),
+    text: i18n.t("{0} formulas checked - Keep searching explores further", fmtNum(summary.trees)),
     cls: "log-solved",
   });
   if (msg.formula) {

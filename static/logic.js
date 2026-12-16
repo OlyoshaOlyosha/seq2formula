@@ -151,6 +151,15 @@ function textToLatex(text) {
   }
 }
 
+// How much the search covered when it stopped: one generation scores a
+// whole population in every portfolio engine.
+function searchSummary(generations, population, portfolio) {
+  const g = Math.max(0, Math.floor(Number(generations) || 0));
+  const p = Math.max(0, Math.floor(Number(population) || 0));
+  const k = Math.max(1, Math.floor(Number(portfolio) || 1));
+  return { generations: g, trees: g * p * k };
+}
+
 // The stored formula text spells the recurrence terminal `prev`; the page
 // shows it as the previous term's symbol. Display only - the API text and
 // the grammar token stay `prev`.
@@ -160,5 +169,5 @@ function displayFormula(text) {
 }
 
 if (typeof module !== "undefined" && module.exports) {
-  module.exports = { runAction, errorKey, textToLatex, displayFormula };
+  module.exports = { runAction, errorKey, textToLatex, displayFormula, searchSummary };
 }
