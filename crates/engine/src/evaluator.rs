@@ -114,6 +114,7 @@ fn unary(f: UnaryFn, x: f64) -> EvalResult {
         UnaryFn::Fact => fact(x)?,
         UnaryFn::Abs => x.abs(),
         UnaryFn::Floor => x.floor(),
+        UnaryFn::Ceil => x.ceil(),
         UnaryFn::Sin => libm::sin(x),
         UnaryFn::Cos => libm::cos(x),
         UnaryFn::Tan => libm::tan(x),
@@ -264,6 +265,15 @@ mod tests {
 
     fn c(v: f64) -> Node {
         Node::Const(v)
+    }
+
+    #[test]
+    fn ceil_rounds_up_toward_positive() {
+        let up = Node::UnOp(UnaryFn::Ceil, Box::new(c(2.3)));
+        let down = Node::UnOp(UnaryFn::Ceil, Box::new(c(-2.3)));
+        assert_eq!(evaluate(&up, 1.0), 3.0);
+        assert_eq!(evaluate(&down, 1.0), -2.0);
+        assert_eq!(evaluate(&Node::UnOp(UnaryFn::Ceil, Box::new(c(4.0))), 1.0), 4.0);
     }
 
     #[test]

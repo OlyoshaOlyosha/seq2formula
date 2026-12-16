@@ -53,6 +53,7 @@ test("a stored formula text becomes LaTeX", () => {
   assert.equal(textToLatex("n mod 3"), "n \\bmod 3");
   assert.equal(textToLatex("2 ^ n / 2"), "\\frac{{2}^{n}}{2}");
   assert.equal(textToLatex("abs(n - 3)!"), "\\left|n - 3\\right|!");
+  assert.equal(textToLatex("ceil(2.3)"), "\\left\\lceil 2.3 \\right\\rceil");
 });
 
 test("a piecewise text becomes a cases block", () => {

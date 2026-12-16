@@ -126,7 +126,8 @@ function astToLatex(ast) {
       case "sqrt": return `\\sqrt{${inner}}`;
       case "cbrt": return `\\sqrt[3]{${inner}}`;
       case "abs": return `\\left|${inner}\\right|`;
-      case "floor": return `\\left\\lfloor${inner}\\right\\rfloor`;
+      case "floor": return `\\left\\lfloor ${inner} \\right\\rfloor`;
+      case "ceil": return `\\left\\lceil ${inner} \\right\\rceil`;
       case "fact": {
         // postfix ! binds tightest: parens unless the argument is a bare
         // variable, a non-negative constant, or an already-parenthesized
@@ -2201,7 +2202,7 @@ function updatePuzzleLabel() {
 
 const TOKEN_LABELS = {
   "+": "+", "-": "−", "*": "×", "/": "÷", "^": "xʸ", mod: "%",
-  sqrt: "√", cbrt: "∛", fact: "!", abs: "|x|", floor: "⌊x⌋",
+  sqrt: "√", cbrt: "∛", fact: "!", abs: "|x|", floor: "⌊x⌋", ceil: "⌈x⌉",
   sin: "sin", cos: "cos", tan: "tan", ln: "ln", pi: "π", e: "e",
   if: "if", "<": "<", ">": ">", prev: "aₙ₋₁", "^ek": "(expr)ᵏ",
 };

@@ -61,6 +61,7 @@ const TEX_FUNCS = {
   cbrt: (x) => `\\sqrt[3]{${x}}`,
   abs: (x) => `\\left|${x}\\right|`,
   floor: (x) => `\\left\\lfloor ${x} \\right\\rfloor`,
+  ceil: (x) => `\\left\\lceil ${x} \\right\\rceil`,
   ln: (x) => `\\ln\\left(${x}\\right)`,
   sin: (x) => `\\sin\\left(${x}\\right)`,
   cos: (x) => `\\cos\\left(${x}\\right)`,

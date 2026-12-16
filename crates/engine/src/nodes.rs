@@ -32,11 +32,13 @@ pub enum UnaryFn {
     Cos,
     Tan,
     Ln,
+    Ceil,
 }
 
 impl UnaryFn {
-    /// Every variant, in the same order as Python's `UNARY_FUNCS`.
-    pub const ALL: [Self; 9] = [
+    /// Every variant, in the same order as Python's `UNARY_FUNCS` (`ceil`
+    /// is appended last so the order of the older draws does not change).
+    pub const ALL: [Self; 10] = [
         Self::Sqrt,
         Self::Cbrt,
         Self::Fact,
@@ -46,6 +48,7 @@ impl UnaryFn {
         Self::Cos,
         Self::Tan,
         Self::Ln,
+        Self::Ceil,
     ];
 
     /// The token used in JSON and text, e.g. `"sqrt"`.
@@ -61,6 +64,7 @@ impl UnaryFn {
             Self::Cos => "cos",
             Self::Tan => "tan",
             Self::Ln => "ln",
+            Self::Ceil => "ceil",
         }
     }
 
