@@ -114,7 +114,7 @@ function astToLatex(ast) {
     return ast.v < 0 ? `\\left(${s}\\right)` : s;
   }
   if (ast.t === "n") return "n";
-  if (ast.t === "p") return "\\mathrm{prev}";
+  if (ast.t === "p") return "a_{n-1}";
   if (ast.t === "~") {
     const inner = astToLatex(ast.x);
     return "-" + (isSimple(inner) ? inner : `\\left(${inner}\\right)`);
@@ -811,7 +811,7 @@ function renderRaceLog() {
     }
     if (e.text) {
       const t = document.createElement("span");
-      t.textContent = e.latex ? " " + e.text : e.text;
+      t.textContent = e.latex ? " " + e.text : displayFormula(e.text);
       li.appendChild(t);
     }
     list.appendChild(li);
@@ -953,7 +953,7 @@ function applySolved(msg) {
     short.textContent = " shorter: ";
     note.appendChild(short);
     const s2 = document.createElement("span");
-    renderKatex(s2, "\\text{" + msg.shortest_text + "}", false);
+    renderKatex(s2, "\\text{" + displayFormula(msg.shortest_text) + "}", false);
     note.appendChild(s2);
   }
   refreshAll();
@@ -1684,7 +1684,7 @@ function renderCurveLog() {
     }
     if (e.text) {
       const t = document.createElement("span");
-      t.textContent = e.latex ? " " + e.text : e.text;
+      t.textContent = e.latex ? " " + e.text : displayFormula(e.text);
       li.appendChild(t);
     }
     list.appendChild(li);
@@ -2192,7 +2192,7 @@ const TOKEN_LABELS = {
   "+": "+", "-": "−", "*": "×", "/": "÷", "^": "xʸ", mod: "%",
   sqrt: "√", cbrt: "∛", fact: "!", abs: "|x|", floor: "⌊x⌋",
   sin: "sin", cos: "cos", tan: "tan", ln: "ln", pi: "π", e: "e",
-  if: "if", "<": "<", ">": ">", prev: "prev", "^ek": "(expr)ᵏ",
+  if: "if", "<": "<", ">": ">", prev: "aₙ₋₁", "^ek": "(expr)ᵏ",
 };
 
 /* T4 puzzles are only solvable with the right grammar features on; when
@@ -2323,7 +2323,7 @@ async function loadLibrary() {
     if (hint && !(h && h.solved)) {
       const near = document.createElement("div");
       near.className = "near-miss";
-      near.textContent = i18n.t("Closest attempt: {0} (error {1})", hint.formula || "?", fmtPercent(hint.error));
+      near.textContent = i18n.t("Closest attempt: {0} (error {1})", displayFormula(hint.formula) || "?", fmtPercent(hint.error));
       near.dataset.tip = i18n.t("The best near-miss formula found for this puzzle, not exact yet");
       title.appendChild(near);
     }
@@ -2336,7 +2336,7 @@ async function loadLibrary() {
     const result = document.createElement("td");
     if (h) {
       if (h.formula_ast) renderKatex(result, astToLatex(h.formula_ast), false);
-      else result.textContent = h.formula;
+      else result.textContent = displayFormula(h.formula);
       result.className = h.solved ? "solved-text" : "amber-text";
       
       const refSize = p.ref_size || 0;
@@ -2521,7 +2521,7 @@ async function loadMySeqs() {
 
     const result = document.createElement("td");
     if (h.formula_ast) renderKatex(result, astToLatex(h.formula_ast), false);
-    else result.textContent = h.formula;
+    else result.textContent = displayFormula(h.formula);
     result.className = h.solved ? "solved-text" : "amber-text";
     tr.appendChild(result);
 
@@ -2585,7 +2585,7 @@ async function loadCuriosities() {
     addCell(tr, "td", c.sequence.map(fmtNum).join(" "), "seq");
     const f = addCell(tr, "td", "");
     if (c.formula_ast) renderKatex(f, astToLatex(c.formula_ast), false);
-    else f.textContent = c.formula_text;
+    else f.textContent = displayFormula(c.formula_text);
     addCell(tr, "td", String(c.size), "num");
     addCell(tr, "td", fmtPercent(c.error), "num");
     addCell(tr, "td", String(c.gen + 1), "num");

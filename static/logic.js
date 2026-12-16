@@ -151,6 +151,14 @@ function textToLatex(text) {
   }
 }
 
+// The stored formula text spells the recurrence terminal `prev`; the page
+// shows it as the previous term's symbol. Display only - the API text and
+// the grammar token stay `prev`.
+function displayFormula(text) {
+  if (typeof text !== "string") return text;
+  return text.replace(/\bprev\b/g, "aₙ₋₁");
+}
+
 if (typeof module !== "undefined" && module.exports) {
-  module.exports = { runAction, errorKey, textToLatex };
+  module.exports = { runAction, errorKey, textToLatex, displayFormula };
 }

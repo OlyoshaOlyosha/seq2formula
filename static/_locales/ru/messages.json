@@ -440,7 +440,7 @@
  "provide terms or puzzle_id": "укажи terms или puzzle_id",
  "puzzle": "пазл",
  "random": "случайный",
- "recurrence: the previous term a(n−1), e.g. prev·2 doubles each term": "рекуррентность: предыдущий член a(n−1), например prev·2 удваивает каждый член",
+ "recurrence: the previous term a(n−1), e.g. a(n−1)·2 doubles each term": "рекуррентность: предыдущий член a(n−1), например a(n−1)·2 удваивает каждый член",
  "remainder (mod): 7 mod 3 = 1, what is left after taking out 3s": "остаток от деления (mod): 7 mod 3 = 1, что осталось после вычета троек",
  "run already finished": "прогон уже завершён",
  "saved — applies to the next runs": "сохранено — применяется к следующим запускам",

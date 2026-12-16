@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 
 const require = createRequire(import.meta.url);
-const { runAction, errorKey, textToLatex } = require("../static/logic.js");
+const { runAction, errorKey, textToLatex, displayFormula } = require("../static/logic.js");
 
 test("switching tasks stops a running or paused run", () => {
   assert.equal(runAction("running"), "stop");
@@ -72,4 +72,10 @@ test("the nested example from a lineage row parses", () => {
 test("unparseable text is reported as null", () => {
   assert.equal(textToLatex("weird @@"), null);
   assert.equal(textToLatex(""), null);
+});
+
+test("displayed formula text spells prev as the previous term", () => {
+  assert.equal(displayFormula("prev ^ 2 + 1"), "aₙ₋₁ ^ 2 + 1");
+  assert.equal(displayFormula("n + 1"), "n + 1");
+  assert.equal(displayFormula(undefined), undefined);
 });
