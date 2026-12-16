@@ -112,6 +112,7 @@ fn main() {
                 fit_seed: std::env::var("FIT").is_ok_and(|v| v == "1"),
                 sin_seed: std::env::var("SIN").is_ok_and(|v| v == "1"),
                 spiral_seed: std::env::var("SPIRAL").is_ok_and(|v| v == "1"),
+                star_seed: std::env::var("STAR").is_ok_and(|v| v == "1"),
                 ..CurveConfig::default()
             };
             let mut gp = CurveGP::new(std::slice::from_ref(&pts), cfg).expect("valid target");

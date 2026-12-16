@@ -346,6 +346,8 @@ pub const FIT_SEED_RATE: f64 = 0.1;
 pub const SIN_SEED_RATE: f64 = 0.1;
 /// Share of stroke draws seeded by a spiral fitted to the target.
 pub const SPIRAL_SEED_RATE: f64 = 0.15;
+/// Share of stroke draws seeded by a lobed polygon fitted to the target.
+pub const STAR_SEED_RATE: f64 = 0.15;
 /// Hard cap on strokes per drawing.
 pub const MAX_STROKES: usize = 12;
 /// Size-histogram bins in the stats payload.
@@ -415,6 +417,10 @@ pub struct CurveConfig {
     /// (a radius growing with the angle). Off by default: the curve parity
     /// fixture pins the base stream.
     pub spiral_seed: bool,
+    /// Seed some stroke pairs from a star fitted to the target drawing (a
+    /// winding angle with an alternating radius). Off by default: the
+    /// curve parity fixture pins the base stream.
+    pub star_seed: bool,
 }
 
 impl Default for CurveConfig {
@@ -445,6 +451,7 @@ impl Default for CurveConfig {
             fit_seed: false,
             sin_seed: false,
             spiral_seed: false,
+            star_seed: false,
         }
     }
 }
@@ -878,6 +885,107 @@ impl<R: Rng> CurveGP<R> {
         (x, y)
     }
 
+    /// Seed a stroke pair from a star fitted to the target drawing: the
+    /// angle winds once while the radius alternates between an outer and an
+    /// inner value - a sharp polygon. Off unless `CurveConfig::star_seed`
+    /// is set.
+    fn star_seed(&mut self, stroke: usize) -> (Node, Node) {
+        let points = self.targets[stroke].points().to_vec();
+        let count = points.len();
+        if count < 3 {
+            return (Node::Var, Node::Var);
+        }
+        let nf = count as f64;
+        let ts: Vec<f64> = (0..count).map(|i| i as f64 / (count - 1) as f64).collect();
+        let cx = points.iter().map(|p| p.0).sum::<f64>() / nf;
+        let cy = points.iter().map(|p| p.1).sum::<f64>() / nf;
+        // Unwrap the angle around the centre, then fit it linearly.
+        let mut angles = Vec::with_capacity(count);
+        let mut prev = (points[0].1 - cy).atan2(points[0].0 - cx);
+        let mut unwrapped = prev;
+        angles.push(unwrapped);
+        for p in &points[1..] {
+            let a = (p.1 - cy).atan2(p.0 - cx);
+            let mut d = a - prev;
+            while d > std::f64::consts::PI {
+                d -= CURVE_TAU;
+            }
+            while d < -std::f64::consts::PI {
+                d += CURVE_TAU;
+            }
+            unwrapped += d;
+            prev = a;
+            angles.push(unwrapped);
+        }
+        let (a0, a1) = least_squares(&ts, &angles);
+        let radii: Vec<f64> =
+            points.iter().map(|p| ((p.0 - cx).powi(2) + (p.1 - cy).powi(2)).sqrt()).collect();
+        // The farthest point is an outer peak: it fixes the phase.
+        let far = (0..count).max_by(|&i, &j| radii[i].total_cmp(&radii[j])).unwrap_or(0);
+        let tri = |u: f64| {
+            let f = u.rem_euclid(1.0);
+            if f < 0.5 { 2.0 * f } else { 2.0 - 2.0 * f }
+        };
+        // (residual, lobes, phase, slope, base) for r = base + slope*tri.
+        let mut best = (f64::INFINITY, 1usize, 0.0, 0.0, 0.0);
+        for k in 1..=10usize {
+            let kf = k as f64;
+            let phase = (1.0 - (kf * ts[far]).rem_euclid(1.0)).rem_euclid(1.0);
+            let wave: Vec<f64> = ts.iter().map(|t| tri(kf * t + phase)).collect();
+            let (base, slope) = least_squares(&wave, &radii);
+            let residual: f64 =
+                radii.iter().zip(&wave).map(|(r, w)| (r - (base + slope * w)).powi(2)).sum();
+            if residual < best.0 {
+                best = (residual, k, phase, slope, base);
+            }
+        }
+        let (_, k, phase, slope, base) = best;
+        let kf = k as f64;
+        let frac = Node::binop(
+            BinOpKind::Mod,
+            Node::binop(
+                BinOpKind::Add,
+                Node::binop(BinOpKind::Mul, Node::Const(kf), Node::Var),
+                Node::Const(phase),
+            ),
+            Node::Const(1.0),
+        );
+        let wave = Node::If(
+            Box::new(Node::binop(BinOpKind::Lt, frac.clone(), Node::Const(0.5))),
+            Box::new(Node::binop(BinOpKind::Mul, Node::Const(2.0), frac.clone())),
+            Box::new(Node::binop(
+                BinOpKind::Sub,
+                Node::Const(2.0),
+                Node::binop(BinOpKind::Mul, Node::Const(2.0), frac),
+            )),
+        );
+        let radius = Node::binop(
+            BinOpKind::Add,
+            Node::Const(base),
+            Node::binop(BinOpKind::Mul, Node::Const(slope), wave),
+        );
+        let angle = Node::binop(
+            BinOpKind::Add,
+            Node::Const(a0),
+            Node::binop(BinOpKind::Mul, Node::Const(a1), Node::Var),
+        );
+        let x = Node::binop(
+            BinOpKind::Add,
+            Node::Const(cx),
+            Node::binop(
+                BinOpKind::Mul,
+                radius.clone(),
+                Node::UnOp(UnaryFn::Cos, Box::new(angle.clone())),
+            ),
+        );
+        let y = Node::binop(
+            BinOpKind::Add,
+            Node::Const(cy),
+            Node::binop(BinOpKind::Mul, radius, Node::UnOp(UnaryFn::Sin, Box::new(angle))),
+        );
+        (x, y)
+    }
+
     /// Fit one coordinate as `offset + radius*sin(freq*t + phase)`.
     fn fit_sin_coord(points: &[(f64, f64)], coord: fn((f64, f64)) -> f64) -> Node {
         let count = points.len();
@@ -993,6 +1101,9 @@ impl<R: Rng> CurveGP<R> {
         }
         if self.cfg.spiral_seed && self.rng.random() < SPIRAL_SEED_RATE {
             return self.spiral_seed(stroke);
+        }
+        if self.cfg.star_seed && self.rng.random() < STAR_SEED_RATE {
+            return self.star_seed(stroke);
         }
         if self.rng.random() < TRIG_BLOCK_RATE {
             return self.trig_block();
@@ -1537,6 +1648,32 @@ mod tests {
         let samples = sample_genome(&[(x, y)], &ts).expect("finite samples");
         let mean_err = batch_errors(&[&samples.0[0]], &[&samples.1[0]], &gp.targets[0]).0[0];
         assert!(mean_err < 0.05, "the fit follows the spiral, mean error {mean_err}");
+    }
+
+    #[test]
+    fn star_seed_follows_a_sharp_star() {
+        // A five-lobed star on the genome's own t grid: the alternating
+        // radius must be tracked by the triangle-wave fit.
+        use std::f64::consts::TAU;
+        let tri = |u: f64| {
+            let f = u.rem_euclid(1.0);
+            if f < 0.5 { 2.0 * f } else { 2.0 - 2.0 * f }
+        };
+        let ts = t_grid();
+        let target: Vec<(f64, f64)> = ts
+            .iter()
+            .map(|&t| {
+                let r = 0.16 + 0.22 * tri(5.0 * t);
+                let a = TAU * t;
+                (0.5 + r * a.cos(), 0.5 + r * a.sin())
+            })
+            .collect();
+        let cfg = CurveConfig { seed: Some(3), star_seed: true, ..CurveConfig::default() };
+        let mut gp = CurveGP::new(std::slice::from_ref(&target), cfg).expect("valid target");
+        let (x, y) = gp.star_seed(0);
+        let samples = sample_genome(&[(x, y)], &ts).expect("finite samples");
+        let mean_err = batch_errors(&[&samples.0[0]], &[&samples.1[0]], &gp.targets[0]).0[0];
+        assert!(mean_err < 0.05, "the fit follows the star, mean error {mean_err}");
     }
 
     #[test]
