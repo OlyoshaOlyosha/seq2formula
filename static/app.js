@@ -2274,6 +2274,7 @@ async function loadLibrary() {
     tr.className = "clickable-row";
     tr.title = "Run a search for this sequence";
     tr.addEventListener("click", () => {
+      discardRun();
       $("puzzleSelect").value = p.id;
       $("seqInput").value = p.terms.join(" ");
       $("refInput").value = p.reference || "";
@@ -2484,6 +2485,7 @@ async function loadMySeqs() {
     tr.dataset.solved = h.solved ? "true" : "false";
     tr.title = "Run the search again";
     tr.addEventListener("click", () => {
+      discardRun();
       $("seqInput").value = h.sequence.join(" ");
       $("refInput").value = h.reference || "";
       $("seedInput").value = h.seed !== null && h.seed !== undefined
@@ -2559,6 +2561,7 @@ async function loadCuriosities() {
     tr.className = "clickable-row";
     tr.title = "Run a search for this sequence";
     tr.addEventListener("click", () => {
+      discardRun();
       $("seqInput").value = c.sequence.join(" ");
       $("refInput").value = "";
       $("puzzleSelect").value = "";
@@ -2927,6 +2930,16 @@ async function loadStats() {
 }
 
 /* ---------- controls ---------- */
+
+// Switching tasks discards the current run: a finished run resets to a
+// fresh view immediately (the server's stop is a no-op there), a
+// running/paused one is stopped as if the user pressed Stop.
+function discardRun() {
+  const action = runAction(state.status);
+  if (!action) return;
+  control("stop");
+  if (action === "stop-and-idle") setStatus("idle");
+}
 
 function parseTerms(text) {
   const parts = text.split(/[\s,;]+/).filter(Boolean);
@@ -3353,13 +3366,7 @@ function bindControls() {
   });
   $("puzzleSelect").addEventListener("change", (e) => {
     const p = PUZZLE_CACHE.find((x) => x.id === e.target.value);
-    // Switching tasks discards the current run: a finished run resets
-    // to a fresh view immediately (the server's stop is a no-op there),
-    // a running/paused one is stopped as if the user pressed Stop.
-    if (state.status !== "idle") {
-      control("stop");
-      if (state.status === "finished") setStatus("idle");
-    }
+    discardRun();
     if (p) {
       $("seqInput").value = p.terms.join(" ");
       $("refInput").value = p.reference || "";
