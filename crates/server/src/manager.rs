@@ -82,6 +82,20 @@ pub enum AnyEngine {
 }
 
 impl AnyEngine {
+    /// Apply changed chips to the running search. Only the sequence engine
+    /// can re-target: the curve and neuro grammars are baked into their
+    /// vocabularies and seeds at construction.
+    pub fn set_grammar(&mut self, grammar: &GrammarSet) {
+        if let Self::Gp(portfolio) = self {
+            portfolio.set_grammar(
+                grammar.ops.as_deref(),
+                grammar.funcs.as_deref(),
+                grammar.consts.as_deref(),
+                grammar.recurrence,
+                grammar.expr_base,
+            );
+        }
+    }
     /// Advance one generation: the WebSocket payload and whether it solved.
     pub fn step(&mut self) -> (Value, bool) {
         match self {
@@ -1047,11 +1061,16 @@ pub fn stop(manager: &SharedManager, reason: &str, notify: bool) {
     }
 }
 
-/// Control action on the active run.
+/// Control action on the active run. `ops` (the page's enabled feature
+/// tokens) re-targets the grammar when the action is `continue`.
 ///
 /// # Errors
 /// No active run, or an action the state does not allow.
-pub fn control(manager: &SharedManager, action: Action) -> Result<Value, ApiError> {
+pub fn control(
+    manager: &SharedManager,
+    action: Action,
+    ops: Option<&[String]>,
+) -> Result<Value, ApiError> {
     let mut needs_loop = false;
     {
         let mut s = manager.lock();
@@ -1075,6 +1094,12 @@ pub fn control(manager: &SharedManager, action: Action) -> Result<Value, ApiErro
                 if s.status != Status::Finished || !s.engine.as_ref().is_some_and(AnyEngine::solved)
                 {
                     return Err(ApiError::conflict("continue needs a finished solved run"));
+                }
+                if let Some(tokens) = ops {
+                    let grammar = validate_grammar(Some(tokens))?;
+                    if let Some(eng) = s.engine.as_mut() {
+                        eng.set_grammar(&grammar);
+                    }
                 }
                 s.continue_mode = true;
                 s.status = Status::Running;
@@ -1567,11 +1592,11 @@ mod tests {
             s.status = Status::Running;
             s.engine = None;
         }
-        let snap = control(&m, Action::Stop).unwrap();
+        let snap = control(&m, Action::Stop, None).unwrap();
         assert_eq!(snap["status"], "finished");
         assert_eq!(snap["finish_reason"], "stopped_by_user");
         // A second stop clears the finished run.
-        control(&m, Action::Stop).unwrap();
+        control(&m, Action::Stop, None).unwrap();
         assert_eq!(m.lock().status, Status::Idle);
     }
 

@@ -3053,7 +3053,9 @@ function alertErr(message) {
 
 async function control(action) {
   try {
-    await api("/api/control", { action });
+    // Continue re-targets the search at the chips as they are now.
+    const body = action === "continue" ? { action, ops: [...state.ops] } : { action };
+    await api("/api/control", body);
     if (action === "stop") {
       state.isAutopilot = false;
       const btn = $("autopilotBtn");

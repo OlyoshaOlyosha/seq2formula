@@ -699,6 +699,18 @@ pub fn ensure_grammar(
             if CMP_OPS.contains(op) && !ops.contains(op) {
                 return left;
             }
+            if !ops.contains(op) {
+                // Any other disabled operator is replaced, never kept.
+                let legal: Vec<BinOpKind> = ops
+                    .iter()
+                    .copied()
+                    .filter(|o| *o != BinOpKind::Pow || pow_legal_opt(&left, &right, expr_base))
+                    .collect();
+                if legal.is_empty() {
+                    return left;
+                }
+                return Node::binop(*rng.choice(&legal), left, right);
+            }
             Node::binop(*op, left, right)
         }
         Node::If(cond, then, otherwise) => {

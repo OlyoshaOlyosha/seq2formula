@@ -61,6 +61,9 @@ pub struct RunBody {
 pub struct ControlBody {
     /// `pause` | `resume` | `step` | `stop` | `continue`.
     pub action: String,
+    /// Feature tokens the page currently has enabled; `continue` applies
+    /// them to the running search.
+    pub ops: Option<Vec<String>>,
 }
 
 /// Body of `POST /api/speed`.
@@ -197,7 +200,7 @@ pub async fn post_control(
     let Some(action) = Action::parse(&body.action) else {
         return Err(ApiError::unprocessable("action must be pause|resume|step|stop|continue"));
     };
-    let snapshot = control(&manager, action)?;
+    let snapshot = control(&manager, action, body.ops.as_deref())?;
     manager.broadcast(&snapshot);
     Ok(Json(snapshot))
 }

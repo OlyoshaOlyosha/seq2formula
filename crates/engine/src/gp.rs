@@ -24,10 +24,10 @@ use serde_json::{Value, json};
 use crate::fitness::{INVALID_FITNESS, Score, py_sum, score_candidate};
 use crate::grammar::special_value;
 use crate::grammar::{
-    BINARY_OPS, Rng, StdRng, crossover, initial_population, point_mutation, random_tree,
-    shrink_mutation, subtree_mutation,
+    BINARY_OPS, Rng, StdRng, crossover, ensure_grammar, initial_population, point_mutation,
+    random_tree, shrink_mutation, subtree_mutation,
 };
-use crate::nodes::{Node, UnaryFn, simplify};
+use crate::nodes::{BinOpKind, Node, UnaryFn, simplify};
 
 /// Curiosity gallery: "almost correct" (mean error below) but comically
 /// overbuilt (size at least) formulas, deduped by the values they produce.
@@ -572,6 +572,37 @@ impl<R: Rng> GPEngine<R> {
 
     // -- breeding -------------------------------------------------------
 
+    /// Re-target the search at a changed grammar (the page's chips changed
+    /// on Continue): repair every tree to the new operator set and drop
+    /// the cached elites, which may hold tokens that are now disabled.
+    /// `None` members mean the full set, exactly like `GPConfig`.
+    pub fn set_grammar(
+        &mut self,
+        allowed_ops: Option<&[BinOpKind]>,
+        allowed_funcs: Option<&[UnaryFn]>,
+        allowed_consts: Option<&[String]>,
+        recur: bool,
+        expr_base: bool,
+    ) {
+        let ops: Vec<BinOpKind> =
+            allowed_ops.map_or_else(|| BINARY_OPS.to_vec(), <[BinOpKind]>::to_vec);
+        let funcs: Vec<UnaryFn> =
+            allowed_funcs.map_or_else(|| UnaryFn::ALL.to_vec(), <[UnaryFn]>::to_vec);
+        let const_tokens: Vec<String> = allowed_consts
+            .map_or_else(|| vec!["pi".to_string(), "e".to_string()], <[String]>::to_vec);
+        let specials: Vec<f64> = const_tokens.iter().filter_map(|t| special_value(t)).collect();
+        let Self { population, rng, .. } = self;
+        for node in population.iter_mut() {
+            *node = ensure_grammar(node, rng, &ops, &funcs, recur, expr_base);
+        }
+        self.ops = ops;
+        self.funcs = funcs;
+        self.specials = specials;
+        self.recur = recur;
+        self.expr_base = expr_base;
+        self.exact_pool.clear();
+    }
+
     fn breed(
         &mut self,
         scored: &[(Node, Score)],
@@ -894,6 +925,23 @@ pub struct Portfolio<R: Rng> {
     pub winner: usize,
 }
 
+impl<R: Rng> Portfolio<R> {
+    /// Re-target every population at a changed grammar (see
+    /// `GPEngine::set_grammar`).
+    pub fn set_grammar(
+        &mut self,
+        allowed_ops: Option<&[BinOpKind]>,
+        allowed_funcs: Option<&[UnaryFn]>,
+        allowed_consts: Option<&[String]>,
+        recur: bool,
+        expr_base: bool,
+    ) {
+        for engine in &mut self.engines {
+            engine.set_grammar(allowed_ops, allowed_funcs, allowed_consts, recur, expr_base);
+        }
+    }
+}
+
 impl Portfolio<StdRng> {
     /// `k` populations over the same sequence; population `i` gets its own
     /// seed derived from the run seed, so `k = 1` replays a plain run.
@@ -993,6 +1041,37 @@ mod tests {
         for parent in &node.parents {
             check_links(parent, node.generation);
         }
+    }
+
+    /// Does the tree use `op` anywhere?
+    fn uses(node: &Node, op: BinOpKind) -> bool {
+        match node {
+            Node::BinOp(o, l, r) => *o == op || uses(l, op) || uses(r, op),
+            Node::UnOp(_, c) | Node::Neg(c) => uses(c, op),
+            Node::If(c, a, b) => uses(c, op) || uses(a, op) || uses(b, op),
+            _ => false,
+        }
+    }
+
+    #[test]
+    fn set_grammar_repairs_the_population() {
+        // Start wide enough that the population surely holds mod and pow.
+        let cfg = GPConfig {
+            seed: Some(1),
+            allowed_ops: Some(vec![BinOpKind::Add, BinOpKind::Mod, BinOpKind::Pow]),
+            allowed_funcs: Some(Vec::new()),
+            allowed_consts: Some(Vec::new()),
+            ..GPConfig::default()
+        };
+        let seq = [1.0, 2.0, 3.0, 4.0, 5.0, 6.0];
+        let mut eng = GPEngine::new(seq.to_vec(), cfg);
+        for _ in 0..3 {
+            eng.step();
+        }
+        eng.set_grammar(Some(&[BinOpKind::Add]), Some(&[]), Some(&[]), false, false);
+        assert!(
+            eng.population.iter().all(|n| !uses(n, BinOpKind::Mod) && !uses(n, BinOpKind::Pow))
+        );
     }
 
     #[test]
