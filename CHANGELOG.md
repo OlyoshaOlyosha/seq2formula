@@ -3,6 +3,25 @@
 All notable changes to this project are documented here. Format based on
 [Keep a Changelog](https://keepachangelog.com); versions follow semver.
 
+## v2.3.0 - 2026-12-16
+
+### Added
+- A "Start speed" setting; the Max speed slider bound now matches the 1000 cap.
+- The `ceil` operator next to `floor` (chip, KaTeX, neuro vocabulary).
+- A search summary in the log when a run solves: how many formulas were checked, and a hint that "Keep searching" explores further.
+- The best formula's lineage is rendered with KaTeX; entries saved before the AST was stored render from their text.
+
+### Changed
+- The recurrence terminal is shown as `a(n−1)` (KaTeX `a_{n-1}`) instead of the word `prev`; the internal token stays `prev`.
+- Changed operator chips apply when continuing a run: the population is repaired to the new grammar before it evolves.
+- Operator chips have beginner-friendly tooltips with examples; the floor and ceil chips read `x↓` and `x↑`.
+- Clicking a sequence row stops the previous run and switches to that sequence.
+
+### Fixed
+- The speed limit was hard-capped at 240 in the request validation even though the UI allowed 1000.
+- Server error messages are translated in the UI, and the search log no longer stays in English in Russian.
+- `\lfloor` / `\lceil` without a space before a letter argument failed to parse in KaTeX.
+
 ## v2.2.0 - 2026-12-16
 
 ### Added
