@@ -3,6 +3,16 @@
 All notable changes to this project are documented here. Format based on
 [Keep a Changelog](https://keepachangelog.com); versions follow semver.
 
+## v2.4.0 - 2026-12-17
+
+### Added
+- Functional mode: type a target formula (e.g. `sin(n)`) and the search fits an alternative representation of it on `n = -3..3`, with the target's own operators and functions disabled. The dashboard has a target field, and the target curve is plotted against each candidate.
+- A conjugate-pair chip (`^cp`, `(a±b)ⁿ`) that builds Binet-style formulas: a conjugate pair of powers, optionally divided by their difference. With it, the Pell, Lucas and Fibonacci puzzles solve.
+- Curve seeds fitted to the drawing: a spiral and a star, both opt-in and enabled in the server. All eight presets solve at their previous rate or better; Spiral and Star now solve.
+
+### Changed
+- The neuro engine learns at a higher rate (0.1 instead of 0.02): T3+T4 go from 88 to 125 of 270 puzzles solved (9 seeds), every tier improves.
+
 ## v2.3.0 - 2026-12-16
 
 ### Added

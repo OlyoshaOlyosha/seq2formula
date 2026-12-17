@@ -26,6 +26,7 @@ Everything runs locally on your machine. No internet access, no telemetry, and n
 - **66 Built-in Sequences**: A curated library of puzzles ranging from simple linear progressions to famous sequences like Fibonacci and Catalan numbers.
 - **Custom Sequences**: Input your own numbers, specify a reference formula, and watch the engine find it.
 - **Reproducibility**: Enter a "seed" number to replay the exact same evolutionary search, or leave it blank for a fresh random run.
+- **Functional Mode**: Type a target formula (e.g. `sin(n)`) and the search fits an alternative representation of it on `n = -3..3`; the target's own operators and functions are disabled for the run, and the target curve is drawn against each candidate.
 
 ## How it works
 
