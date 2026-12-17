@@ -10,17 +10,19 @@ pub mod gp;
 pub mod grammar;
 pub mod neuro;
 pub mod nodes;
+pub mod parse;
 
 pub use curve::{
     CurveConfig, CurveGP, CurveResult, CurveScore, CurveTarget, batch_errors, genome_size,
     roughness, score_genome,
 };
-pub use evaluator::{evaluate, evaluate_all};
-pub use fitness::{Score, score_candidate};
-pub use gp::{Best, GPConfig, GPEngine, GenerationResult, Portfolio};
+pub use evaluator::{evaluate, evaluate_all, evaluate_at};
+pub use fitness::{Score, score_candidate, score_function};
+pub use gp::{Best, FnTarget, GPConfig, GPEngine, GenerationResult, Portfolio};
 pub use grammar::{PyRng, Rng, StdRng, special_value};
 pub use neuro::{NeuroConfig, NeuroEngine};
 pub use nodes::{BinOpKind, Node, UnaryFn};
+pub use parse::parse_formula;
 
 #[cfg(test)]
 mod tests {

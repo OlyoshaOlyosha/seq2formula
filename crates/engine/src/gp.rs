@@ -21,7 +21,7 @@ use std::time::Instant;
 use rayon::prelude::*;
 use serde_json::{Value, json};
 
-use crate::fitness::{INVALID_FITNESS, Score, py_sum, score_candidate};
+use crate::fitness::{INVALID_FITNESS, Score, py_sum, score_candidate, score_function};
 use crate::grammar::special_value;
 use crate::grammar::{
     BINARY_OPS, Rng, StdRng, crossover, ensure_grammar, initial_population, point_mutation,
@@ -49,6 +49,14 @@ pub const SHOCK_FRACTION: f64 = 0.25;
 pub const SHOCK_DURATION: u64 = 10;
 pub const STAGNATION_MAX: u64 = 120;
 pub const STAGNATION_FACTOR: f64 = 1.2;
+
+/// Target function for a functional run: the sampled `x` values and the
+/// target's value at each of them.
+#[derive(Debug, Clone)]
+pub struct FnTarget {
+    pub xs: Vec<f64>,
+    pub ys: Vec<f64>,
+}
 
 /// Engine configuration (mirrors Python's `GPConfig`).
 #[derive(Debug, Clone)]
@@ -83,6 +91,9 @@ pub struct GPConfig {
     pub expr_base: bool,
     /// Allow Binet-style conjugate pairs of powers. Off by default.
     pub binet: bool,
+    /// Functional mode: fit this target function (sampled `x` and its
+    /// values) instead of the sequence. Off by default.
+    pub functional: Option<FnTarget>,
     /// Scale mutation up and crossover down while the search stagnates.
     /// Off by default: the parity fixture pins the base rates.
     pub adaptive_rates: bool,
@@ -114,6 +125,7 @@ impl Default for GPConfig {
             recurrence: false,
             expr_base: false,
             binet: false,
+            functional: None,
             adaptive_rates: false,
         }
     }
@@ -257,6 +269,8 @@ pub struct GPEngine<R: Rng> {
     pub expr_base: bool,
     /// Binet-style conjugate pairs of powers allowed.
     pub binet: bool,
+    /// Functional mode target, if any.
+    pub functional: Option<FnTarget>,
     pub rng: R,
     pub generation: u64,
     pub population: Vec<Node>,
@@ -300,6 +314,7 @@ impl<R: Rng> GPEngine<R> {
         let recur = cfg.recurrence;
         let expr_base = cfg.expr_base;
         let binet = cfg.binet;
+        let functional = cfg.functional.clone();
         let population = initial_population(
             &mut rng,
             cfg.population,
@@ -332,6 +347,7 @@ impl<R: Rng> GPEngine<R> {
             recur,
             expr_base,
             binet,
+            functional,
             rng,
             generation: 0,
             population,
@@ -368,6 +384,7 @@ impl<R: Rng> GPEngine<R> {
         let parsimony = if self.solved { self.cfg.shrink_parsimony } else { self.cfg.parsimony };
         let seq = &self.seq;
         let ops = &self.ops;
+        let functional = self.functional.as_ref();
         // Scoring (simplify + evaluate + error) is independent per tree:
         // the parallel hot loop. Collected in order, so the result is
         // identical to the sequential version.
@@ -376,7 +393,11 @@ impl<R: Rng> GPEngine<R> {
             .par_iter()
             .map(|node| {
                 let simplified = simplify(node, ops);
-                let score = score_candidate(&simplified, seq, parsimony);
+                let score = if let Some(target) = functional {
+                    score_function(&simplified, &target.xs, &target.ys, parsimony)
+                } else {
+                    score_candidate(&simplified, seq, parsimony)
+                };
                 (simplified, score)
             })
             .collect();
@@ -1217,5 +1238,37 @@ mod tests {
             portfolio.step();
         }
         assert_eq!(portfolio.winner, 0, "ties keep the earliest population");
+    }
+
+    #[test]
+    fn functional_mode_finds_an_alternative_sin() {
+        // Target sin(n) on [-3, 3] with `sin` unavailable: the search must
+        // find another representation (it finds cos(pi/2 - n) shapes).
+        let xs: Vec<f64> = (-12..=12).map(|i| f64::from(i) * 0.25).collect();
+        let ys: Vec<f64> = xs.iter().map(|x| x.sin()).collect();
+        let mut solved = 0;
+        for seed in [1, 2, 7] {
+            let cfg = GPConfig {
+                seed: Some(seed),
+                max_generations: 60,
+                allowed_funcs: Some(vec![
+                    UnaryFn::Cos,
+                    UnaryFn::Sqrt,
+                    UnaryFn::Abs,
+                    UnaryFn::Floor,
+                ]),
+                allowed_consts: Some(vec!["pi".to_string()]),
+                functional: Some(FnTarget { xs: xs.clone(), ys: ys.clone() }),
+                ..GPConfig::default()
+            };
+            let mut eng = GPEngine::new(ys.clone(), cfg);
+            while !eng.done() && !eng.solved {
+                eng.step();
+            }
+            if eng.solved {
+                solved += 1;
+            }
+        }
+        assert!(solved >= 1, "functional GP never found an alternative for sin");
     }
 }

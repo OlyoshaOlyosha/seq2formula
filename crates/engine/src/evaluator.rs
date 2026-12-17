@@ -258,6 +258,15 @@ pub fn evaluate_all(node: &Node, length: usize) -> Option<Vec<f64>> {
     Some(values)
 }
 
+/// Value at an arbitrary `n` (functional mode), or `None` if invalid.
+/// `prev` gets the identity 1.0 as its previous term - functional runs
+/// never enable it.
+#[must_use]
+pub fn evaluate_at(node: &Node, n: f64) -> Option<f64> {
+    let v = eval(node, n, 1.0)?;
+    (v.is_finite() && v.abs() <= BIG).then_some(v)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

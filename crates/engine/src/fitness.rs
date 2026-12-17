@@ -8,7 +8,7 @@
 //! equally correct formulas the shorter one always wins. Correctness is
 //! judged by values only, never by formula text.
 
-use crate::evaluator::evaluate_all;
+use crate::evaluator::{evaluate_all, evaluate_at};
 use crate::nodes::Node;
 
 /// A per-term error below this counts as an exact hit.
@@ -63,17 +63,41 @@ pub struct Score {
 pub fn score_candidate(node: &Node, seq: &[f64], parsimony: f64) -> Score {
     let tree_size = node.weighted_size().trunc() as usize;
     let Some(values) = evaluate_all(node, seq.len()) else {
-        return Score {
-            fitness: INVALID_FITNESS,
-            error: f64::INFINITY,
-            exact: false,
-            values: None,
-            errors: None,
-            size: tree_size,
-        };
+        return invalid_score(tree_size);
     };
+    score_values(tree_size, values, seq, parsimony)
+}
+
+/// Score a candidate against a target function sampled at `xs`
+/// (functional mode). Same error and parsimony rules as
+/// [`score_candidate`]; a candidate invalid anywhere on the range loses.
+#[must_use]
+pub fn score_function(node: &Node, xs: &[f64], ys: &[f64], parsimony: f64) -> Score {
+    let tree_size = node.weighted_size().trunc() as usize;
+    let mut values = Vec::with_capacity(xs.len());
+    for x in xs {
+        match evaluate_at(node, *x) {
+            Some(v) => values.push(v),
+            None => return invalid_score(tree_size),
+        }
+    }
+    score_values(tree_size, values, ys, parsimony)
+}
+
+fn invalid_score(tree_size: usize) -> Score {
+    Score {
+        fitness: INVALID_FITNESS,
+        error: f64::INFINITY,
+        exact: false,
+        values: None,
+        errors: None,
+        size: tree_size,
+    }
+}
+
+fn score_values(tree_size: usize, values: Vec<f64>, targets: &[f64], parsimony: f64) -> Score {
     let errors: Vec<f64> =
-        values.iter().zip(seq).map(|(got, target)| term_error(*got, *target)).collect();
+        values.iter().zip(targets).map(|(got, target)| term_error(*got, *target)).collect();
     let error = py_sum(errors.iter().copied()) / errors.len() as f64;
     let exact = errors.iter().all(|e| *e < EPS);
     let fitness = (1.0 - error) - parsimony * tree_size as f64;
