@@ -93,6 +93,7 @@ impl AnyEngine {
                 grammar.consts.as_deref(),
                 grammar.recurrence,
                 grammar.expr_base,
+                grammar.binet,
             );
         }
     }
@@ -527,6 +528,8 @@ pub struct GrammarSet {
     pub recurrence: bool,
     /// A compound constant side on `^` (`(expr)^k`), off unless requested.
     pub expr_base: bool,
+    /// Binet-style conjugate pairs of powers, off unless requested.
+    pub binet: bool,
 }
 
 /// Split the flat feature-token list into (ops, funcs, consts); `None`
@@ -542,6 +545,7 @@ pub fn validate_grammar(ops: Option<&[String]>) -> Result<GrammarSet, ApiError> 
             consts: None,
             recurrence: false,
             expr_base: false,
+            binet: false,
         });
     };
     if tokens.is_empty() {
@@ -556,7 +560,7 @@ pub fn validate_grammar(ops: Option<&[String]>) -> Result<GrammarSet, ApiError> 
             !op_names.contains(&t.as_str())
                 && !cmp_names.contains(&t.as_str())
                 && !func_names.contains(&t.as_str())
-                && !["pi", "e", "if", "prev", "^ek"].contains(&t.as_str())
+                && !["pi", "e", "if", "prev", "^ek", "^cp"].contains(&t.as_str())
         })
         .collect();
     if !bad.is_empty() {
@@ -587,12 +591,14 @@ pub fn validate_grammar(ops: Option<&[String]>) -> Result<GrammarSet, ApiError> 
         ordered.iter().filter(|t| ["pi", "e"].contains(&t.as_str())).cloned().collect();
     let recurrence = ordered.iter().any(|t| t == "prev");
     let expr_base = ordered.iter().any(|t| t == "^ek");
+    let binet = ordered.iter().any(|t| t == "^cp");
     Ok(GrammarSet {
         ops: Some(bin_ops),
         funcs: Some(funcs),
         consts: Some(consts),
         recurrence,
         expr_base,
+        binet,
     })
 }
 
@@ -815,6 +821,7 @@ pub fn start(manager: &SharedManager, request: &RunRequest) -> Result<Value, Api
                 allowed_consts: consts.clone(),
                 recurrence: grammar.recurrence,
                 expr_base: grammar.expr_base,
+                binet: grammar.binet,
                 adaptive_rates: true,
                 shrink_generations: settings.shrink_generations,
                 shrink_parsimony: settings.shrink_parsimony,
@@ -1610,5 +1617,10 @@ mod tests {
         assert!(!g.recurrence);
         let plain: Vec<String> = ["+", "^"].iter().map(ToString::to_string).collect();
         assert!(!validate_grammar(Some(&plain)).unwrap().expr_base);
+        let pair: Vec<String> = ["+", "^", "sqrt", "^cp"].iter().map(ToString::to_string).collect();
+        let g = validate_grammar(Some(&pair)).unwrap();
+        assert!(g.binet);
+        assert!(!g.expr_base);
+        assert!(!validate_grammar(Some(&plain)).unwrap().binet);
     }
 }

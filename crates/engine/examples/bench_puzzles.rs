@@ -1,6 +1,7 @@
 //! Per-puzzle solve counts for a few T5 puzzles, 9 seeds, GP and neuro.
 //!
 //! `cargo run --release --example bench_puzzles -- <mode> <expr_base:0|1> [ids...]`
+//! Env: `CONJ=1` turns on the conjugate-pair chip, `GENS` overrides generations.
 //! A measurement script: panicking on missing input is fine.
 #![allow(clippy::expect_used, clippy::unwrap_used)]
 
@@ -63,6 +64,7 @@ fn gp_solved(p: &Value, expr_base: bool) -> usize {
                 allowed_consts: Some(consts.clone()),
                 recurrence: recur,
                 expr_base,
+                binet: std::env::var("CONJ").is_ok_and(|v| v == "1"),
                 adaptive_rates: std::env::var("ADAPTIVE").is_ok_and(|v| v == "1"),
                 ..GPConfig::default()
             };

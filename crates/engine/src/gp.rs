@@ -52,6 +52,7 @@ pub const STAGNATION_FACTOR: f64 = 1.2;
 
 /// Engine configuration (mirrors Python's `GPConfig`).
 #[derive(Debug, Clone)]
+#[allow(clippy::struct_excessive_bools)] // independent feature switches
 pub struct GPConfig {
     pub population: usize,
     pub max_depth: usize,
@@ -80,6 +81,8 @@ pub struct GPConfig {
     pub recurrence: bool,
     /// Allow a compound constant side on `^` (`(expr)^k`). Off by default.
     pub expr_base: bool,
+    /// Allow Binet-style conjugate pairs of powers. Off by default.
+    pub binet: bool,
     /// Scale mutation up and crossover down while the search stagnates.
     /// Off by default: the parity fixture pins the base rates.
     pub adaptive_rates: bool,
@@ -110,6 +113,7 @@ impl Default for GPConfig {
             random_immigrants: 0.02,
             recurrence: false,
             expr_base: false,
+            binet: false,
             adaptive_rates: false,
         }
     }
@@ -251,6 +255,8 @@ pub struct GPEngine<R: Rng> {
     pub recur: bool,
     /// Compound constant side on `^` allowed (`(expr)^k`).
     pub expr_base: bool,
+    /// Binet-style conjugate pairs of powers allowed.
+    pub binet: bool,
     pub rng: R,
     pub generation: u64,
     pub population: Vec<Node>,
@@ -293,6 +299,7 @@ impl<R: Rng> GPEngine<R> {
         let specials: Vec<f64> = const_tokens.iter().filter_map(|t| special_value(t)).collect();
         let recur = cfg.recurrence;
         let expr_base = cfg.expr_base;
+        let binet = cfg.binet;
         let population = initial_population(
             &mut rng,
             cfg.population,
@@ -302,6 +309,7 @@ impl<R: Rng> GPEngine<R> {
             &specials,
             recur,
             expr_base,
+            binet,
         );
         let lin_pop: Vec<Arc<Lineage>> = population
             .iter()
@@ -323,6 +331,7 @@ impl<R: Rng> GPEngine<R> {
             specials,
             recur,
             expr_base,
+            binet,
             rng,
             generation: 0,
             population,
@@ -583,6 +592,7 @@ impl<R: Rng> GPEngine<R> {
         allowed_consts: Option<&[String]>,
         recur: bool,
         expr_base: bool,
+        binet: bool,
     ) {
         let ops: Vec<BinOpKind> =
             allowed_ops.map_or_else(|| BINARY_OPS.to_vec(), <[BinOpKind]>::to_vec);
@@ -600,6 +610,7 @@ impl<R: Rng> GPEngine<R> {
         self.specials = specials;
         self.recur = recur;
         self.expr_base = expr_base;
+        self.binet = binet;
         self.exact_pool.clear();
     }
 
@@ -663,6 +674,7 @@ impl<R: Rng> GPEngine<R> {
                     &self.specials,
                     self.recur,
                     self.expr_base,
+                    self.binet,
                 );
                 let entry = self.fresh_lineage(child, Vec::new());
                 offspring.push(entry);
@@ -679,6 +691,7 @@ impl<R: Rng> GPEngine<R> {
                     &self.specials,
                     self.recur,
                     self.expr_base,
+                    self.binet,
                 );
                 let entry = self.fresh_lineage(child, Vec::new());
                 offspring.push(entry);
@@ -715,6 +728,7 @@ impl<R: Rng> GPEngine<R> {
                         &self.specials,
                         self.recur,
                         self.expr_base,
+                        self.binet,
                     );
                 }
             } else {
@@ -728,6 +742,7 @@ impl<R: Rng> GPEngine<R> {
                         &self.specials,
                         self.recur,
                         self.expr_base,
+                        self.binet,
                     );
                 }
                 if self.rng.random() < 0.05 {
@@ -935,9 +950,10 @@ impl<R: Rng> Portfolio<R> {
         allowed_consts: Option<&[String]>,
         recur: bool,
         expr_base: bool,
+        binet: bool,
     ) {
         for engine in &mut self.engines {
-            engine.set_grammar(allowed_ops, allowed_funcs, allowed_consts, recur, expr_base);
+            engine.set_grammar(allowed_ops, allowed_funcs, allowed_consts, recur, expr_base, binet);
         }
     }
 }
@@ -1068,7 +1084,7 @@ mod tests {
         for _ in 0..3 {
             eng.step();
         }
-        eng.set_grammar(Some(&[BinOpKind::Add]), Some(&[]), Some(&[]), false, false);
+        eng.set_grammar(Some(&[BinOpKind::Add]), Some(&[]), Some(&[]), false, false, false);
         assert!(
             eng.population.iter().all(|n| !uses(n, BinOpKind::Mod) && !uses(n, BinOpKind::Pow))
         );

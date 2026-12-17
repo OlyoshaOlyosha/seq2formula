@@ -50,8 +50,9 @@ fn random_trees_and_simplify_match_python() {
         for (i, case) in set["trees"].as_array().unwrap().iter().enumerate() {
             let depth = case["depth"].as_u64().unwrap() as usize;
             let grow = case["method"].as_str().unwrap() == "grow";
-            let tree =
-                random_tree(&mut rng, depth, grow, &op_set, &func_set, &specials, false, false);
+            let tree = random_tree(
+                &mut rng, depth, grow, &op_set, &func_set, &specials, false, false, false,
+            );
             assert_eq!(tree, node(&case["tree"]), "{name}: tree {i} differs from Python");
             assert_eq!(tree.size(), case["size"].as_u64().unwrap() as usize);
             let simplified = simplify(&tree, &op_set);
@@ -80,7 +81,9 @@ fn mutators_match_python() {
         for case in set["trees"].as_array().unwrap() {
             let depth = case["depth"].as_u64().unwrap() as usize;
             let grow = case["method"].as_str().unwrap() == "grow";
-            let _ = random_tree(&mut rng, depth, grow, &op_set, &func_set, &specials, false, false);
+            let _ = random_tree(
+                &mut rng, depth, grow, &op_set, &func_set, &specials, false, false, false,
+            );
         }
         for (i, case) in set["mutated"].as_array().unwrap().iter().enumerate() {
             let tree = node(&case["tree"]);
@@ -94,6 +97,7 @@ fn mutators_match_python() {
                     &op_set,
                     &func_set,
                     &specials,
+                    false,
                     false,
                     false,
                 ),
@@ -120,7 +124,8 @@ fn initial_population_matches_python() {
         let func_set = funcs(set["funcs"].as_array().unwrap());
         let specials = floats(set["specials"].as_array().unwrap());
         let mut rng = PyRng::new(99);
-        let pop = initial_population(&mut rng, 20, 6, &op_set, &func_set, &specials, false, false);
+        let pop =
+            initial_population(&mut rng, 20, 6, &op_set, &func_set, &specials, false, false, false);
         let expected: Vec<Node> = set["population"].as_array().unwrap().iter().map(node).collect();
         assert_eq!(pop, expected, "{name}: initial_population differs from Python");
     }
@@ -143,8 +148,17 @@ fn hundred_thousand_trees_keep_the_invariants() {
     let mut checked = 0usize;
     for (ops, funcs, specials) in &op_sets {
         for i in 0..50_000 {
-            let tree =
-                random_tree(&mut rng, 2 + i % 6, i % 2 == 0, ops, funcs, specials, false, false);
+            let tree = random_tree(
+                &mut rng,
+                2 + i % 6,
+                i % 2 == 0,
+                ops,
+                funcs,
+                specials,
+                false,
+                false,
+                false,
+            );
             check_invariants(&tree, ops, funcs);
             checked += 1;
         }
@@ -208,6 +222,7 @@ fn bench_generation() {
             &ops,
             &funcs,
             &specials,
+            false,
             false,
             false,
         );

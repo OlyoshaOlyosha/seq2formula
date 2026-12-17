@@ -357,6 +357,7 @@
  "branch: if the condition holds, one value, otherwise the other, e.g. if n > 3 then 1 else 0": "разветвление: если условие, то одно, иначе другое, например если n > 3, то 1, иначе 0",
  "ceil: rounds up, ⌈2.3⌉ = 3, ⌈−2.3⌉ = −2": "округление вверх: ⌈2.3⌉ = 3, ⌈−2.3⌉ = −2",
  "changes apply to the next run": "изменения применяются к следующему запуску",
+ "conjugate pair of powers (Binet): (a+b)^n ± (a−b)^n, e.g. Pell and Lucas numbers": "сопряжённая пара степеней (Бине): (a+b)^n ± (a−b)^n, например числа Пелля и Люка",
  "connected": "на связи",
  "connecting…": "подключение…",
  "continue needs a finished solved run": "продолжить можно только завершённый решённый прогон",
