@@ -54,6 +54,8 @@ pub struct RunBody {
     pub seed: Option<u64>,
     /// Number of populations in the portfolio.
     pub portfolio: Option<usize>,
+    /// Functional mode: a target formula to fit instead of a sequence.
+    pub target: Option<String>,
 }
 
 /// Body of `POST /api/control`.
@@ -181,6 +183,7 @@ pub async fn post_run(
         reference: b.reference,
         seed: b.seed,
         portfolio: b.portfolio,
+        target: b.target,
     };
     let snapshot = start(&manager, &request)?;
     manager.broadcast(&snapshot);

@@ -31,6 +31,14 @@ test("parameterized server errors keep their numbers", () => {
     key: "unknown puzzle: {0}",
     args: ["t9-nope"],
   });
+  assert.deepEqual(errorKey("the target formula did not parse: missing ')' at position 3"), {
+    key: "the target formula did not parse: {0}",
+    args: ["missing ')' at position 3"],
+  });
+  assert.deepEqual(errorKey("the target is undefined at n = -2.5"), {
+    key: "the target is undefined at n = {0}",
+    args: ["-2.5"],
+  });
 });
 
 test("fixed server errors map to themselves as keys", () => {

@@ -68,6 +68,13 @@
                  aria-describedby="refHint">
           <span class="field-hint" id="refHint">your own reference formula — shown during the search for comparison</span>
         </label>
+        <label class="field field-ref">
+          <span class="field-label">Or fit a target formula</span>
+          <input id="targetInput" class="input" type="text"
+                 placeholder="e.g.: sin(n) or n^2 + 1" autocomplete="off"
+                 aria-describedby="targetHint">
+          <span class="field-hint" id="targetHint">searches for another formula with the same values on n = −3…3; the target's own operators are disabled</span>
+        </label>
       </form>
       <div class="run-controls" id="runControls">
         <div class="control-group" role="group" aria-label="Search controls">

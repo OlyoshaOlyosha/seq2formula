@@ -2252,6 +2252,28 @@ function clearReferenceNote() {
   note.innerHTML = "";
 }
 
+/* Functional mode: the fitted target and the operators it took out of
+   the search. */
+function renderTargetNote(target) {
+  const note = $("solvedNote");
+  note.classList.add("show");
+  note.innerHTML = "";
+  const label = document.createElement("span");
+  label.textContent = i18n.t("Target: ");
+  note.appendChild(label);
+  const ref = document.createElement("span");
+  renderKatex(ref, refToLatex(target.text), false);
+  note.appendChild(ref);
+  if (target.disabled && target.disabled.length) {
+    const meta = document.createElement("span");
+    meta.style.marginLeft = "12px";
+    meta.style.color = "var(--muted)";
+    meta.style.fontSize = "12px";
+    meta.textContent = i18n.t("its own operators are off: ") + target.disabled.join(" ");
+    note.appendChild(meta);
+  }
+}
+
 function markPuzzle(p) {
   state.puzzle = p;
   state.puzzleTerms = p ? p.terms.map(Number) : null;
@@ -2998,8 +3020,13 @@ async function startRun(event) {
     }
   }
   const puzzleId = $("puzzleSelect").value || null;
+  const target = $("targetInput").value.trim();
   let body;
-  if (puzzleId) {
+  if (target) {
+    // Functional mode: fit the target on n = -3..3 instead of a sequence.
+    body = { target, speed: Number($("speedRange").value),
+             ops: [...state.ops], seed };
+  } else if (puzzleId) {
     body = { puzzle_id: puzzleId, speed: Number($("speedRange").value),
              ops: [...state.ops], seed };
   } else {
@@ -3025,6 +3052,8 @@ async function startRun(event) {
     if (status.puzzle) {
       const p = PUZZLE_CACHE.find((x) => x.id === status.puzzle.id);
       if (p) markPuzzle(p);
+    } else if (status.target) {
+      renderTargetNote(status.target);
     } else {
       const customRef = $("refInput").value.trim();
       // We don't have the pre-calculated size for custom refs,

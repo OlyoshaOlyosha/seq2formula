@@ -23,6 +23,8 @@ const ERROR_PATTERNS = [
   [/^unknown puzzle: (.+)$/, "unknown puzzle: {0}"],
   [/^each (\w+) must be \[x, y\]$/, "each {0} must be [x, y]"],
   [/^unknown grammar tokens: (.+)$/, "unknown grammar tokens: {0}"],
+  [/^the target formula did not parse: (.+)$/, "the target formula did not parse: {0}"],
+  [/^the target is undefined at n = (.+)$/, "the target is undefined at n = {0}"],
 ];
 
 const ERROR_MESSAGES = new Set([
@@ -39,6 +41,7 @@ const ERROR_MESSAGES = new Set([
   "no such drawing",
   "no such saved sequence",
   "name must be 1..60 characters",
+  "the target uses every enabled operator; enable another one",
 ]);
 
 function errorKey(text) {

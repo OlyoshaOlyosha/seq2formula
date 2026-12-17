@@ -10,8 +10,8 @@ use engine::gp::py_round;
 use engine::grammar::{BINARY_OPS, CMP_OPS};
 use engine::neuro::DEFAULT_CONSTS as DEFAULT_NEURO_CONSTS;
 use engine::{
-    BinOpKind, CurveConfig, CurveGP, GPConfig, NeuroConfig, NeuroEngine, Portfolio, StdRng,
-    UnaryFn, special_value,
+    BinOpKind, CurveConfig, CurveGP, FnTarget, GPConfig, NeuroConfig, NeuroEngine, Node, Portfolio,
+    StdRng, UnaryFn, evaluate_at, parse_formula, special_value,
 };
 use serde_json::{Value, json};
 use tokio::sync::broadcast;
@@ -268,6 +268,8 @@ pub struct RunRequest {
     /// Number of populations in the portfolio (sequence mode); `None` = the
     /// stored setting.
     pub portfolio: Option<usize>,
+    /// Functional mode: a target formula to fit instead of a sequence.
+    pub target: Option<String>,
 }
 
 impl Default for RunRequest {
@@ -287,6 +289,7 @@ impl Default for RunRequest {
             reference: None,
             seed: None,
             portfolio: None,
+            target: None,
         }
     }
 }
@@ -368,6 +371,8 @@ pub struct RunState {
     pub autopilot_ops: Option<Vec<String>>,
     /// Best fitness per generation, decimated to at most `PROGRESS_CAP` points.
     pub progress: Vec<(u64, f64)>,
+    /// Functional mode target (text and the operators it disabled).
+    pub target: Option<Value>,
     /// The run's outcome was already written by `finalize`.
     pub finalized: bool,
 }
@@ -397,6 +402,7 @@ impl RunState {
             autopilot_gens: 0,
             autopilot_ops: None,
             progress: Vec::new(),
+            target: None,
             finalized: false,
         }
     }
@@ -513,6 +519,8 @@ impl RunManager {
             "is_autopilot": s.is_autopilot,
             // Additive: the portfolio stats of the last generation (null for k=1).
             "portfolio": s.last_gen.as_ref().and_then(|g| g.get("portfolio").cloned()),
+            // Additive: the functional-mode target (null for sequence runs).
+            "target": s.target,
         })
     }
 }
@@ -730,11 +738,94 @@ fn special_consts(tokens: &[String]) -> Vec<f64> {
 
 /// Build the engine of a request and store the run state.
 ///
+/// Functional mode: parse the target, sample it on n in [-3, 3], and cut
+/// the target's own operators and functions out of the search grammar.
+/// Returns the sampled target and the JSON the dashboard shows.
+fn resolve_target(
+    text: &str,
+    ops: &mut Option<Vec<BinOpKind>>,
+    funcs: &mut Option<Vec<UnaryFn>>,
+) -> Result<(FnTarget, Value), ApiError> {
+    let node = parse_formula(text)
+        .map_err(|e| ApiError::unprocessable(format!("the target formula did not parse: {e}")))?;
+    let xs: Vec<f64> = (0..=24).map(|i| -3.0 + f64::from(i) * 0.25).collect();
+    let mut ys = Vec::with_capacity(xs.len());
+    for x in &xs {
+        let y = evaluate_at(&node, *x).ok_or_else(|| {
+            ApiError::unprocessable(format!("the target is undefined at n = {x}"))
+        })?;
+        ys.push(y);
+    }
+    let mut used_ops = Vec::new();
+    let mut used_funcs = Vec::new();
+    collect_features(&node, &mut used_ops, &mut used_funcs);
+    let kept_ops: Vec<BinOpKind> = ops
+        .clone()
+        .unwrap_or_else(|| BINARY_OPS.to_vec())
+        .into_iter()
+        .filter(|o| !used_ops.contains(o))
+        .collect();
+    if kept_ops.is_empty() {
+        return Err(ApiError::unprocessable(
+            "the target uses every enabled operator; enable another one",
+        ));
+    }
+    *ops = Some(kept_ops);
+    let kept_funcs: Vec<UnaryFn> = funcs
+        .clone()
+        .unwrap_or_else(|| UnaryFn::ALL.to_vec())
+        .into_iter()
+        .filter(|f| !used_funcs.contains(f))
+        .collect();
+    *funcs = Some(kept_funcs);
+    let disabled: Vec<String> = used_ops
+        .iter()
+        .map(|o| o.as_str().to_string())
+        .chain(used_funcs.iter().map(|f| f.as_str().to_string()))
+        .collect();
+    Ok((FnTarget { xs, ys }, json!({ "text": text, "disabled": disabled })))
+}
+
+/// Operators and functions a target formula uses.
+fn collect_features(node: &Node, ops: &mut Vec<BinOpKind>, funcs: &mut Vec<UnaryFn>) {
+    match node {
+        Node::BinOp(op, left, right) => {
+            if !ops.contains(op) {
+                ops.push(*op);
+            }
+            collect_features(left, ops, funcs);
+            collect_features(right, ops, funcs);
+        }
+        Node::UnOp(f, child) => {
+            if !funcs.contains(f) {
+                funcs.push(*f);
+            }
+            collect_features(child, ops, funcs);
+        }
+        Node::If(cond, then, otherwise) => {
+            collect_features(cond, ops, funcs);
+            collect_features(then, ops, funcs);
+            collect_features(otherwise, ops, funcs);
+        }
+        Node::Neg(child) => collect_features(child, ops, funcs),
+        Node::Const(_) | Node::Var | Node::Prev => {}
+    }
+}
+
 /// # Errors
 /// Validation failures of the request.
 pub fn start(manager: &SharedManager, request: &RunRequest) -> Result<Value, ApiError> {
     stop(manager, "replaced", false);
-    let grammar = validate_grammar(request.ops.as_deref())?;
+    let mut grammar = validate_grammar(request.ops.as_deref())?;
+    // Functional mode: the target's own operators leave the grammar, or the
+    // search would simply copy the target back.
+    let mut functional = None;
+    let mut target = None;
+    if let Some(text) = request.target.as_deref().map(str::trim).filter(|t| !t.is_empty()) {
+        let (sampled, info) = resolve_target(text, &mut grammar.ops, &mut grammar.funcs)?;
+        functional = Some(sampled);
+        target = Some(info);
+    }
     let (ops, funcs, consts) = (&grammar.ops, &grammar.funcs, &grammar.consts);
     let settings = manager.settings();
     let seed = request.seed.unwrap_or_else(|| {
@@ -799,11 +890,15 @@ pub fn start(manager: &SharedManager, request: &RunRequest) -> Result<Value, Api
         }
         Mode::Sequence => {
             parsimony = request.parsimony.unwrap_or(settings.parsimony);
-            let (t, p) = resolve_terms(
-                &manager.puzzles(),
-                request.puzzle_id.as_deref(),
-                request.terms.as_deref(),
-            )?;
+            let (t, p) = if let Some(sampled) = &functional {
+                (sampled.ys.clone(), None)
+            } else {
+                resolve_terms(
+                    &manager.puzzles(),
+                    request.puzzle_id.as_deref(),
+                    request.terms.as_deref(),
+                )?
+            };
             terms = t;
             puzzle = p;
             let cfg = GPConfig {
@@ -822,6 +917,7 @@ pub fn start(manager: &SharedManager, request: &RunRequest) -> Result<Value, Api
                 recurrence: grammar.recurrence,
                 expr_base: grammar.expr_base,
                 binet: grammar.binet,
+                functional: functional.clone(),
                 adaptive_rates: true,
                 shrink_generations: settings.shrink_generations,
                 shrink_parsimony: settings.shrink_parsimony,
@@ -892,6 +988,7 @@ pub fn start(manager: &SharedManager, request: &RunRequest) -> Result<Value, Api
     s.progress.clear();
     s.finalized = false;
     s.custom_reference.clone_from(&request.reference);
+    s.target = target;
     s.config_summary = summary;
     drop(s);
     ensure_loop(manager);
@@ -1607,6 +1704,28 @@ mod tests {
         // A second stop clears the finished run.
         control(&m, Action::Stop, None).unwrap();
         assert_eq!(m.lock().status, Status::Idle);
+    }
+
+    #[test]
+    fn resolve_target_samples_the_formula_and_disables_its_operators() {
+        let funcs = vec![UnaryFn::Sqrt, UnaryFn::Sin];
+        let ops = BINARY_OPS.to_vec();
+        let (mut ops, mut funcs) = (Some(ops), Some(funcs));
+        let (target, info) = resolve_target("sin(n)", &mut ops, &mut funcs).unwrap();
+        assert_eq!(info["text"], "sin(n)");
+        assert_eq!(info["disabled"], json!(["sin"]));
+        assert!(!funcs.unwrap().contains(&UnaryFn::Sin), "sin left the grammar");
+        assert_eq!(target.xs.len(), 25);
+        assert!((target.ys[0] - (-3.0_f64).sin()).abs() < 1e-12, "sampled from n = -3");
+        assert!((target.ys[24] - 3.0_f64.sin()).abs() < 1e-12, "sampled to n = 3");
+        assert!(target.ys[12].abs() < 1e-12, "n = 0 is in the middle");
+        // An unparsable target is a 422, not a panic.
+        let mut none = (None, None);
+        let err = resolve_target("n +", &mut none.0, &mut none.1).unwrap_err();
+        assert_eq!(err.status, 422);
+        // A target that uses every operator leaves nothing to search with.
+        let mut only_add = (Some(vec![BinOpKind::Add]), Some(vec![]));
+        assert!(resolve_target("n + 1", &mut only_add.0, &mut only_add.1).is_err());
     }
 
     #[test]
