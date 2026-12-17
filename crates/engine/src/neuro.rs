@@ -111,7 +111,9 @@ impl Default for NeuroConfig {
         Self {
             population: 256,
             max_depth: 6,
-            lr: 0.02,
+            // 0.02 under-trained the policy: 0.1 lifts T3 17->44 and T4
+            // 71->81 of 9 seeds (200 gens), with T1/T2/T5 also up.
+            lr: 0.1,
             entropy_beta: 0.02,
             baseline_decay: 0.9,
             seed: 0,

@@ -5,6 +5,7 @@
 #![allow(clippy::expect_used, clippy::unwrap_used)]
 
 use engine::{BinOpKind, GPConfig, GPEngine, NeuroConfig, NeuroEngine, UnaryFn};
+use rayon::prelude::*;
 use serde_json::Value;
 
 const SEEDS: u64 = 9;
@@ -74,6 +75,10 @@ fn gp_solved(p: &Value, expr_base: bool) -> usize {
         .count()
 }
 
+fn env_num<T: std::str::FromStr>(name: &str) -> Option<T> {
+    std::env::var(name).ok().and_then(|v| v.parse().ok())
+}
+
 fn neuro_solved(p: &Value, expr_base: bool) -> usize {
     let (mut ops, funcs, consts, _) = features(p);
     if !ops.contains(&BinOpKind::Pow) {
@@ -84,12 +89,33 @@ fn neuro_solved(p: &Value, expr_base: bool) -> usize {
         .filter(|&seed| {
             let mut cfg = NeuroConfig {
                 seed,
-                max_generations: NEURO_GENS,
+                max_generations: env_num("GENS").unwrap_or(NEURO_GENS),
                 allowed_ops: ops.clone(),
                 allowed_funcs: funcs.clone(),
                 expr_base,
                 ..NeuroConfig::default()
             };
+            if let Some(v) = env_num("POP") {
+                cfg.population = v;
+            }
+            if let Some(v) = env_num("LR") {
+                cfg.lr = v;
+            }
+            if let Some(v) = env_num("BETA") {
+                cfg.entropy_beta = v;
+            }
+            if let Some(v) = env_num("DEPTH") {
+                cfg.max_depth = v;
+            }
+            if let Some(v) = env_num("MEMTOP") {
+                cfg.memetic_top = v;
+            }
+            if let Some(v) = env_num("MEMTRIES") {
+                cfg.memetic_tries = v;
+            }
+            if let Some(v) = env_num("WIDEN") {
+                cfg.widen_window = v;
+            }
             for c in &consts {
                 if let Some(v) = engine::special_value(c) {
                     cfg.allowed_consts.push(v);
@@ -109,13 +135,15 @@ fn main() {
     let neuro = args.first().is_some_and(|a| a == "neuro");
     let expr_base = args.get(1).is_some_and(|a| a == "1");
     let ids: Vec<&String> = args.iter().skip(2).collect();
-    let all = puzzles();
-    for p in all
-        .iter()
+    let all: Vec<Value> = puzzles()
+        .into_iter()
         .filter(|p| ids.is_empty() || ids.contains(&&p["id"].as_str().unwrap_or("").to_string()))
-    {
-        let id = p["id"].as_str().unwrap_or("?");
-        let solved = if neuro { neuro_solved(p, expr_base) } else { gp_solved(p, expr_base) };
-        println!("{id}: {solved}/{SEEDS}");
+        .collect();
+    let counts: Vec<usize> = all
+        .par_iter()
+        .map(|p| if neuro { neuro_solved(p, expr_base) } else { gp_solved(p, expr_base) })
+        .collect();
+    for (p, solved) in all.iter().zip(counts) {
+        println!("{}: {solved}/{SEEDS}", p["id"].as_str().unwrap_or("?"));
     }
 }
