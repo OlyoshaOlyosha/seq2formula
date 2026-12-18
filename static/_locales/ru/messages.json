@@ -363,7 +363,7 @@
  "conjugate pair of powers (Binet): (a+b)^n ± (a−b)^n, e.g. Pell and Lucas numbers": "сопряжённая пара степеней (Бине): (a+b)^n ± (a−b)^n, например числа Пелля и Люка",
  "connected": "на связи",
  "connecting…": "подключение…",
- "continue needs a finished solved run": "продолжить можно только завершённый решённый прогон",
+ "continue needs a finished run": "продолжить можно только завершённый прогон",
  "copied": "скопировано",
  "cosine": "косинус",
  "cube root: ∛8 = 2": "кубический корень: ∛8 = 2",

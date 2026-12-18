@@ -30,7 +30,7 @@ const ERROR_PATTERNS = [
 const ERROR_MESSAGES = new Set([
   "no active run",
   "run already finished",
-  "continue needs a finished solved run",
+  "continue needs a finished run",
   "action must be pause|resume|step|stop|continue",
   "at least one operator must be enabled",
   "at least one feature must be enabled",

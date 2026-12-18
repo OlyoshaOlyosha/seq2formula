@@ -1203,9 +1203,8 @@ pub fn control(
                 s.status = Status::Running;
             }
             Action::Continue => {
-                if s.status != Status::Finished || !s.engine.as_ref().is_some_and(AnyEngine::solved)
-                {
-                    return Err(ApiError::conflict("continue needs a finished solved run"));
+                if s.status != Status::Finished || s.engine.is_none() {
+                    return Err(ApiError::conflict("continue needs a finished run"));
                 }
                 if let Some(tokens) = ops {
                     let grammar = validate_grammar(Some(tokens))?;

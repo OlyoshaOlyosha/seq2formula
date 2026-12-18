@@ -213,11 +213,9 @@ function renderKatex(el, latex, displayMode) {
   }
 }
 
-/* The hero formula shrinks to fit its box instead of scrolling: a wide
-   formula gets a smaller KaTeX font (down to 1em), a short one the full
-   CSS size. Called after every render and on resize. */
-function fitHeroFormula() {
-  const el = $("bestFormula");
+/* Shrink a rendered KaTeX formula until it fits its box instead of
+   scrolling it; `minPx` keeps very long formulas from vanishing. */
+function fitKaTeXBox(el, minPx = 16) {
   const katex = el.querySelector(".katex");
   if (!katex) return;
   katex.style.fontSize = "";
@@ -226,9 +224,16 @@ function fitHeroFormula() {
   const base = parseFloat(getComputedStyle(katex).fontSize);
   const width = katex.getBoundingClientRect().width;
   if (width > avail) {
-    const min = 16; // 1em
-    katex.style.fontSize = `${Math.max(min, Math.floor(base * avail / width * 0.97))}px`;
+    katex.style.fontSize = `${Math.max(minPx, Math.floor(base * avail / width * 0.97))}px`;
   }
+}
+
+function fitHeroFormula() {
+  fitKaTeXBox($("bestFormula"), 16);
+}
+
+function fitRaceFormulas() {
+  document.querySelectorAll(".race-formula").forEach((el) => fitKaTeXBox(el, 9));
 }
 
 function renderHeroFormula(latex) {
@@ -382,6 +387,7 @@ function makeCharts() {
 
 function resizeCharts() {
   fitHeroFormula();
+  fitRaceFormulas();
   const boxes = [
     ["fitness", "chartFitness"], ["error", "chartError"],
     ["diversity", "chartDiversity"], ["sizes", "chartSizes"],
@@ -482,7 +488,7 @@ function setStatus(status) {
   stopBtn.disabled = status !== "running" && status !== "paused";
   startBtn.disabled = status === "running" || status === "paused";
   // continue is offered only for a finished run that found an answer
-  $("continueBtn").hidden = !(status === "finished" && state.lastRunSolved);
+  $("continueBtn").hidden = status !== "finished";
   // operator chips apply to the next run — locked while one is live
   document.querySelectorAll(".op-chip").forEach((chip) => {
     chip.disabled = status === "running" || status === "paused";
@@ -793,6 +799,7 @@ function renderTop(top) {
     const f = document.createElement("span");
     f.className = "race-formula";
     renderKatex(f, astToLatex(item.ast), false);
+    fitKaTeXBox(f, 9);
     li.appendChild(f);
     
     const meta = document.createElement("span");
@@ -1673,10 +1680,12 @@ function renderCurveTop(top) {
       const f = document.createElement("span");
       f.className = "race-formula curve-race-formula";
       renderKatex(f, `x(t)=${astToLatexT(xa)}`, false);
+      fitKaTeXBox(f, 9);
       li.appendChild(f);
       const f2 = document.createElement("span");
       f2.className = "race-formula curve-race-formula";
       renderKatex(f2, `y(t)=${astToLatexT(ys[k])}`, false);
+      fitKaTeXBox(f2, 9);
       li.appendChild(f2);
     });
     const meta = document.createElement("span");
@@ -3282,8 +3291,10 @@ function applySpeedMax() {
   const slider = $("speedRange");
   const max = Math.round(state.settings.speed_max);
   slider.max = String(max);
-  // Start at the configured default speed until the user moves the slider.
-  const start = Math.min(Math.round(state.settings.speed ?? max), max);
+  // Start at the last speed the user picked (this browser), else the
+  // configured default speed.
+  const remembered = Number(localStorage.getItem("seq2formula_speed")) || 0;
+  const start = Math.min(Math.round(remembered || state.settings.speed || max), max);
   if (!state.speedTouched && Number(slider.value) !== start) {
     slider.value = String(start);
     $("speedValue").textContent = i18n.t("{0} generations/s", start);
@@ -3612,6 +3623,7 @@ function bindControls() {
   let speedTimer = null;
   $("speedRange").addEventListener("input", (e) => {
     state.speedTouched = true;
+    localStorage.setItem("seq2formula_speed", e.target.value);
     $("speedValue").textContent = e.target.value + " generations/s";
     clearTimeout(speedTimer);
     speedTimer = setTimeout(() => setSpeed(Number(e.target.value)), 200);
