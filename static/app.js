@@ -22,6 +22,7 @@ const state = {
   lastExactSize: Infinity,
   lastLoggedBest: null,
   lastRunSolved: false,
+  finishByUser: false,     // the run was ended with Stop: it cannot continue
   portfolioSize: 1,        // engines in the last portfolio generation
   ops: new Set(["+", "-", "*", "/", "^"]),  // enabled binary operators
   settings: null,          // engine knobs from /api/settings (Settings tab)
@@ -479,26 +480,50 @@ function setStatus(status) {
   const running = status === "running" || status === "paused" || status === "finished";
   $("liveEmpty").hidden = running;
   $("liveGrid").hidden = !running;
-  const pauseBtn = $("pauseBtn");
-  const stepBtn = $("stepBtn");
-  const stopBtn = $("stopBtn");
-  const startBtn = $("startBtn");
-  pauseBtn.disabled = status !== "running" && status !== "paused";
-  stepBtn.disabled = status === "running" || status === "finished";
-  stopBtn.disabled = status !== "running" && status !== "paused";
-  startBtn.disabled = status === "running" || status === "paused";
-  // continue is offered only for a finished run that found an answer
-  $("continueBtn").hidden = status !== "finished";
+  $("stepBtn").disabled = status === "running" || status === "finished";
+  $("stopBtn").disabled = status !== "running" && status !== "paused";
+  updatePrimaryButton();
   // operator chips apply to the next run — locked while one is live
   document.querySelectorAll(".op-chip").forEach((chip) => {
     chip.disabled = status === "running" || status === "paused";
   });
-  $("pauseLabel").textContent = status === "paused" ? i18n.t("Resume") : i18n.t("Pause");
   if (status === "running") setChip("searching", "run");
   else if (status === "paused") setChip("paused", "paused");
   else if (status === "finished") setChip("finished", "finished");
   else setChip("no run");
   syncCurveUI();
+}
+
+const PLAY_ICON = '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="6 3 20 12 6 21 6 3"/></svg>';
+const PAUSE_ICON = '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></svg>';
+const SEARCH_ICON = '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><line x1="16.5" y1="16.5" x2="21" y2="21"/></svg>';
+
+/* One primary button instead of Run / Pause / Resume / Keep searching:
+   its label and action follow the run state. */
+function primaryAction() {
+  if (state.status === "running") return "pause";
+  if (state.status === "paused") return "resume";
+  if (state.status === "finished" && canContinueRun()) return "continue";
+  return "start";
+}
+
+function canContinueRun() {
+  if (state.status !== "finished" || state.finishByUser) return false;
+  // only while the search field still holds the finished run's sequence
+  const terms = parseTerms($("seqInput").value);
+  const run = state.puzzleTerms || [];
+  return terms.length === run.length && terms.every((v, i) => Math.abs(v - run[i]) < 1e-12);
+}
+
+function updatePrimaryButton() {
+  const act = primaryAction();
+  const label = act === "pause" ? "Pause" : act === "resume" ? "Resume"
+    : act === "continue" ? "Keep searching" : "Run";
+  $("startLabel").textContent = i18n.t(label);
+  $("startIcon").innerHTML = act === "pause" ? PAUSE_ICON : act === "continue" ? SEARCH_ICON : PLAY_ICON;
+  $("startBtn").title = act === "continue"
+    ? i18n.t("Keep exploring from where it stopped, with the same population")
+    : "";
 }
 
 function applyGen(msg) {
@@ -1006,6 +1031,7 @@ function applyStatusMsg(msg) {
   state.mode = msg.mode || "sequence";
   setStatus(msg.status);
   if ("solved" in msg) state.lastRunSolved = msg.solved === true;
+  if ("finish_reason" in msg) state.finishByUser = msg.finish_reason === "stopped_by_user";
   
   // Detect if autopilot moved to a new sequence and clear the charts
   const seqStr = msg.sequence ? msg.sequence.join(",") : "";
@@ -1998,6 +2024,7 @@ function connectWS() {
       case "gen": applyGen(msg); break;
       case "solved": applySolved(msg); break;
       case "finished":
+        state.finishByUser = msg.reason === "stopped_by_user";
         if (msg.autopilot_next) {
           refreshAll();
         } else {
@@ -3134,9 +3161,8 @@ async function startRun(event) {
 
   // visual loading state to prevent double-clicks while API is in flight
   const startBtn = $("startBtn");
-  const originalText = startBtn.innerHTML;
   startBtn.disabled = true;
-  startBtn.innerHTML = '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg> Запуск...';
+  $("startLabel").textContent = i18n.t("Starting…");
 
   try {
     const status = await api("/api/run", body);
@@ -3162,8 +3188,8 @@ async function startRun(event) {
   } catch (e) {
     alertErr(i18n.t("failed to start: ") + errText(e));
   } finally {
-    startBtn.innerHTML = originalText;
-    startBtn.disabled = state.status === "running" || state.status === "paused";
+    updatePrimaryButton();
+    startBtn.disabled = false;
   }
 }
 
@@ -3544,12 +3570,15 @@ function bindControls() {
     updatePuzzleLabel();
     updateOpsHint();
   });
-  $("pauseBtn").addEventListener("click", () => {
-    control(state.status === "paused" ? "resume" : "pause");
+  $("startBtn").addEventListener("click", (e) => {
+    const act = primaryAction();
+    if (act === "start") return; // the form submit starts a new run
+    e.preventDefault();
+    control(act);
   });
+  $("seqInput").addEventListener("input", updatePrimaryButton);
   $("stepBtn").addEventListener("click", () => control("step"));
   $("stopBtn").addEventListener("click", () => control("stop"));
-  $("continueBtn").addEventListener("click", () => control("continue"));
   // curve mode controls: start/stop/clear + digits-only seed
   $("curveStartBtn").addEventListener("click", startCurveRun);
   $("curveStopBtn").addEventListener("click", () => control("stop"));

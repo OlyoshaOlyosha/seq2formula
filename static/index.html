@@ -79,12 +79,8 @@
       <div class="run-controls" id="runControls">
         <div class="control-group" role="group" aria-label="Search controls">
           <button type="submit" form="runForm" class="btn btn-primary" id="startBtn">
-            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="6 3 20 12 6 21 6 3"/></svg>
-            Run
-          </button>
-          <button class="btn" id="pauseBtn" aria-label="Pause" disabled>
-            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></svg>
-            <span id="pauseLabel">Pause</span>
+            <span id="startIcon"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="6 3 20 12 6 21 6 3"/></svg></span>
+            <span id="startLabel">Run</span>
           </button>
           <button class="btn" id="stepBtn" aria-label="Step" disabled>
             <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="5 4 15 12 5 20 5 4"/><line x1="19" y1="5" x2="19" y2="19"/></svg>
@@ -93,10 +89,6 @@
           <button class="btn btn-danger" id="stopBtn" aria-label="Stop" disabled>
             <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="6" width="12" height="12" rx="1.5"/></svg>
             Stop
-          </button>
-          <button class="btn btn-positive" id="continueBtn" aria-label="Keep searching" hidden
-                  title="The run finished - keep exploring from where it stopped, with the same population">
-            Keep searching
           </button>
         </div>
         <label class="seed field-inline">

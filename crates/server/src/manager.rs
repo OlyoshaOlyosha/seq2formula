@@ -1206,6 +1206,10 @@ pub fn control(
                 if s.status != Status::Finished || s.engine.is_none() {
                     return Err(ApiError::conflict("continue needs a finished run"));
                 }
+                // Stop is final: a run the user ended is not resumed.
+                if s.finish_reason.as_deref() == Some("stopped_by_user") {
+                    return Err(ApiError::conflict("the run was stopped; start a new one"));
+                }
                 if let Some(tokens) = ops {
                     let grammar = validate_grammar(Some(tokens))?;
                     if let Some(eng) = s.engine.as_mut() {

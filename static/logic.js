@@ -31,6 +31,7 @@ const ERROR_MESSAGES = new Set([
   "no active run",
   "run already finished",
   "continue needs a finished run",
+  "the run was stopped; start a new one",
   "action must be pause|resume|step|stop|continue",
   "at least one operator must be enabled",
   "at least one feature must be enabled",
