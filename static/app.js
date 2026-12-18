@@ -678,8 +678,8 @@ function updateHeroChart(values) {
 function updateEvoBtn() {
   const btn = $("evoBtn");
   btn.hidden = state.champions.length < 2;
-  btn.textContent = state.evoPlaying ? i18n.t("Stop")
-    : i18n.t("Evolution ({0})", state.champions.length);
+  btn.textContent = state.evoPlaying ? i18n.t("Stop replay")
+    : i18n.t("Replay ({0})", state.champions.length);
 }
 
 function stopEvolutionPlayback(silent) {
