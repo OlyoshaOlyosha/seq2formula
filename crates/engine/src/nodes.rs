@@ -35,12 +35,14 @@ pub enum UnaryFn {
     Tan,
     Ln,
     Ceil,
+    Atan,
 }
 
 impl UnaryFn {
     /// Every variant, in the same order as Python's `UNARY_FUNCS` (`ceil`
-    /// is appended last so the order of the older draws does not change).
-    pub const ALL: [Self; 10] = [
+    /// and `atan` are appended last so the order of the older draws does
+    /// not change).
+    pub const ALL: [Self; 11] = [
         Self::Sqrt,
         Self::Cbrt,
         Self::Fact,
@@ -51,6 +53,7 @@ impl UnaryFn {
         Self::Tan,
         Self::Ln,
         Self::Ceil,
+        Self::Atan,
     ];
 
     /// The token used in JSON and text, e.g. `"sqrt"`.
@@ -67,6 +70,7 @@ impl UnaryFn {
             Self::Tan => "tan",
             Self::Ln => "ln",
             Self::Ceil => "ceil",
+            Self::Atan => "atan",
         }
     }
 

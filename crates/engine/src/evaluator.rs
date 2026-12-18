@@ -118,6 +118,7 @@ fn unary(f: UnaryFn, x: f64) -> EvalResult {
         UnaryFn::Sin => libm::sin(x),
         UnaryFn::Cos => libm::cos(x),
         UnaryFn::Tan => libm::tan(x),
+        UnaryFn::Atan => libm::atan(x),
         UnaryFn::Ln => {
             if x <= 0.0 {
                 return None;
@@ -283,6 +284,16 @@ mod tests {
         assert_eq!(evaluate(&up, 1.0), 3.0);
         assert_eq!(evaluate(&down, 1.0), -2.0);
         assert_eq!(evaluate(&Node::UnOp(UnaryFn::Ceil, Box::new(c(4.0))), 1.0), 4.0);
+    }
+
+    #[test]
+    fn atan_is_the_inverse_tangent() {
+        // Leibniz' geometric identity: 4 * atan(1) = π.
+        let four_atan_one =
+            Node::binop(BinOpKind::Mul, c(4.0), Node::UnOp(UnaryFn::Atan, Box::new(c(1.0))));
+        let pi = evaluate(&four_atan_one, 1.0);
+        assert!((pi - std::f64::consts::PI).abs() < 1e-15);
+        assert_eq!(evaluate(&Node::UnOp(UnaryFn::Atan, Box::new(c(0.0))), 1.0), 0.0);
     }
 
     #[test]

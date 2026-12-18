@@ -124,7 +124,7 @@
             </div>
           </div>
           <div class="ops-group">
-            <span class="ops-group-name clickable-group" id="groupAdvanced" role="button" tabindex="0" title="Toggle all advanced">Advanced</span>
+            <span class="ops-group-name clickable-group" id="groupFunctions" role="button" tabindex="0" title="Toggle all functions">Functions</span>
             <div class="op-chips">
               <button type="button" class="op-chip" data-op="sqrt" aria-pressed="false" title="square root: √9 = 3">√</button>
               <button type="button" class="op-chip" data-op="cbrt" aria-pressed="false" title="cube root: ∛8 = 2">∛</button>
@@ -132,18 +132,29 @@
               <button type="button" class="op-chip" data-op="abs" aria-pressed="false" title="absolute value: |−3| = 3 (drops the sign)">|x|</button>
               <button type="button" class="op-chip" data-op="floor" aria-pressed="false" title="floor: rounds down, ⌊2.7⌋ = 2, ⌊−0.3⌋ = −1">x↓</button>
               <button type="button" class="op-chip" data-op="ceil" aria-pressed="false" title="ceil: rounds up, ⌈2.3⌉ = 3, ⌈−2.3⌉ = −2">x↑</button>
+              <button type="button" class="op-chip" data-op="sin" aria-pressed="false" title="sine">sin</button>
+              <button type="button" class="op-chip" data-op="cos" aria-pressed="false" title="cosine">cos</button>
+              <button type="button" class="op-chip" data-op="tan" aria-pressed="false" title="tangent">tan</button>
+              <button type="button" class="op-chip" data-op="atan" aria-pressed="false" title="arctangent: the angle whose tangent is the value, atan(1) = π/4">atan</button>
+              <button type="button" class="op-chip" data-op="ln" aria-pressed="false" title="natural logarithm">ln</button>
+            </div>
+          </div>
+          <div class="ops-group">
+            <span class="ops-group-name clickable-group" id="groupConstants" role="button" tabindex="0" title="Toggle all constants">Constants</span>
+            <div class="op-chips">
+              <button type="button" class="op-chip" data-op="pi" aria-pressed="false" title="pi">π</button>
+              <button type="button" class="op-chip" data-op="e" aria-pressed="false" title="e">e</button>
+            </div>
+          </div>
+          <div class="ops-group">
+            <span class="ops-group-name clickable-group" id="groupSearch" role="button" tabindex="0" title="Toggle all search options">Search options</span>
+            <div class="op-chips">
               <button type="button" class="op-chip" data-op="mod" aria-pressed="false" title="remainder (mod): 7 mod 3 = 1, what is left after taking out 3s">%</button>
               <button type="button" class="op-chip" data-op="if" aria-pressed="false" title="branch: if the condition holds, one value, otherwise the other, e.g. if n &gt; 3 then 1 else 0">if</button>
               <button type="button" class="op-chip" data-op="prev" aria-pressed="false" title="recurrence: the previous term a(n−1), e.g. a(n−1)·2 doubles each term">aₙ₋₁</button>
               <button type="button" class="op-chip" data-op="^ek" aria-pressed="false" title="a compound constant in a power: (expr)^k, e.g. (1+√2)^n">(expr)ᵏ</button>
               <button type="button" class="op-chip" data-op="^cp" aria-pressed="false" title="conjugate pair of powers (Binet): (a+b)^n ± (a−b)^n, e.g. Pell and Lucas numbers">(a±b)ⁿ</button>
               <button type="button" class="op-chip" data-op="round" aria-pressed="false" title="prefer round constants: charge extra for long decimals such as 1.234234">≈</button>
-              <button type="button" class="op-chip" data-op="sin" aria-pressed="false" title="sine">sin</button>
-              <button type="button" class="op-chip" data-op="cos" aria-pressed="false" title="cosine">cos</button>
-              <button type="button" class="op-chip" data-op="tan" aria-pressed="false" title="tangent">tan</button>
-              <button type="button" class="op-chip" data-op="ln" aria-pressed="false" title="natural logarithm">ln</button>
-              <button type="button" class="op-chip" data-op="pi" aria-pressed="false" title="pi">π</button>
-              <button type="button" class="op-chip" data-op="e" aria-pressed="false" title="e">e</button>
             </div>
           </div>
           <span class="field-hint" id="opsWarn" hidden>at least one operation is required</span>
@@ -333,26 +344,37 @@
               </div>
             </div>
             <div class="ops-group">
-              <span class="ops-group-name clickable-group" role="button" tabindex="0" title="Toggle all advanced">Advanced</span>
+              <span class="ops-group-name clickable-group" role="button" tabindex="0" title="Toggle all functions">Functions</span>
               <div class="op-chips">
                 <button type="button" class="op-chip" data-op="sqrt" aria-pressed="false" title="square root: √9 = 3">√</button>
                 <button type="button" class="op-chip" data-op="cbrt" aria-pressed="false" title="cube root: ∛8 = 2">∛</button>
                 <button type="button" class="op-chip" data-op="fact" aria-pressed="false" title="factorial: 4! = 1·2·3·4 = 24">!</button>
                 <button type="button" class="op-chip" data-op="abs" aria-pressed="false" title="absolute value: |−3| = 3 (drops the sign)">|x|</button>
                 <button type="button" class="op-chip" data-op="floor" aria-pressed="false" title="floor: rounds down, ⌊2.7⌋ = 2, ⌊−0.3⌋ = −1">x↓</button>
-              <button type="button" class="op-chip" data-op="ceil" aria-pressed="false" title="ceil: rounds up, ⌈2.3⌉ = 3, ⌈−2.3⌉ = −2">x↑</button>
+                <button type="button" class="op-chip" data-op="ceil" aria-pressed="false" title="ceil: rounds up, ⌈2.3⌉ = 3, ⌈−2.3⌉ = −2">x↑</button>
+                <button type="button" class="op-chip" data-op="sin" aria-pressed="false" title="sine">sin</button>
+                <button type="button" class="op-chip" data-op="cos" aria-pressed="false" title="cosine">cos</button>
+                <button type="button" class="op-chip" data-op="tan" aria-pressed="false" title="tangent">tan</button>
+                <button type="button" class="op-chip" data-op="atan" aria-pressed="false" title="arctangent: the angle whose tangent is the value, atan(1) = π/4">atan</button>
+                <button type="button" class="op-chip" data-op="ln" aria-pressed="false" title="natural logarithm">ln</button>
+              </div>
+            </div>
+            <div class="ops-group">
+              <span class="ops-group-name clickable-group" role="button" tabindex="0" title="Toggle all constants">Constants</span>
+              <div class="op-chips">
+                <button type="button" class="op-chip" data-op="pi" aria-pressed="false" title="pi">π</button>
+                <button type="button" class="op-chip" data-op="e" aria-pressed="false" title="e">e</button>
+              </div>
+            </div>
+            <div class="ops-group">
+              <span class="ops-group-name clickable-group" role="button" tabindex="0" title="Toggle all search options">Search options</span>
+              <div class="op-chips">
                 <button type="button" class="op-chip" data-op="mod" aria-pressed="false" title="remainder (mod): 7 mod 3 = 1, what is left after taking out 3s">%</button>
                 <button type="button" class="op-chip" data-op="if" aria-pressed="false" title="branch: if the condition holds, one value, otherwise the other, e.g. if n &gt; 3 then 1 else 0">if</button>
                 <button type="button" class="op-chip" data-op="prev" aria-pressed="false" title="recurrence: the previous term a(n−1), e.g. a(n−1)·2 doubles each term">aₙ₋₁</button>
                 <button type="button" class="op-chip" data-op="^ek" aria-pressed="false" title="a compound constant in a power: (expr)^k, e.g. (1+√2)^n">(expr)ᵏ</button>
                 <button type="button" class="op-chip" data-op="^cp" aria-pressed="false" title="conjugate pair of powers (Binet): (a+b)^n ± (a−b)^n, e.g. Pell and Lucas numbers">(a±b)ⁿ</button>
-              <button type="button" class="op-chip" data-op="round" aria-pressed="false" title="prefer round constants: charge extra for long decimals such as 1.234234">≈</button>
-                <button type="button" class="op-chip" data-op="sin" aria-pressed="false" title="sine">sin</button>
-                <button type="button" class="op-chip" data-op="cos" aria-pressed="false" title="cosine">cos</button>
-                <button type="button" class="op-chip" data-op="tan" aria-pressed="false" title="tangent">tan</button>
-                <button type="button" class="op-chip" data-op="ln" aria-pressed="false" title="natural logarithm">ln</button>
-                <button type="button" class="op-chip" data-op="pi" aria-pressed="false" title="pi">π</button>
-                <button type="button" class="op-chip" data-op="e" aria-pressed="false" title="e">e</button>
+                <button type="button" class="op-chip" data-op="round" aria-pressed="false" title="prefer round constants: charge extra for long decimals such as 1.234234">≈</button>
               </div>
             </div>
           </div>
