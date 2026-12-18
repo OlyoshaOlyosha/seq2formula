@@ -860,22 +860,17 @@ pub fn start(manager: &SharedManager, request: &RunRequest) -> Result<Value, Api
         target = Some(info);
     }
     // One plain number searches for a constant formula: the functional path
-    // with a constant target, while the display keeps the single value.
+    // with a constant target over a few n, while the display keeps the
+    // single value.
     let mut number = None;
     if functional.is_none() && request.puzzle_id.is_none() {
         if let Some([value]) = request.terms.as_deref() {
             if !value.is_finite() || value.abs() > limits::TERM_ABS_LIMIT {
                 return Err(ApiError::unprocessable("terms must be finite numbers within 1e9"));
             }
-            let (sampled, info) = resolve_target(
-                // shortest round-trip form: `{:g}` would cut the number to
-                // 6 significant digits and change the target
-                &value.to_string(),
-                &mut grammar.ops,
-                &mut grammar.funcs,
-            )?;
-            functional = Some(sampled);
-            target = Some(info);
+            let xs: Vec<f64> = (1..=5).map(f64::from).collect();
+            functional = Some(FnTarget { ys: vec![*value; xs.len()], xs });
+            target = Some(json!({"text": value.to_string(), "disabled": []}));
             number = Some(vec![*value]);
         }
     }

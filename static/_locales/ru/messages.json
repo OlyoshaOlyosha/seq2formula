@@ -14,7 +14,7 @@
  "20/s": "20/с",
  "20–2000 formulas per generation": "20–2000 формул в поколении",
  "24×24 grid": "сетка 24×24",
- "2–32 numbers, space- or comma-separated": "2–32 числа через пробел или запятую",
+ "1–32 numbers, space- or comma-separated; a single number searches a formula for it": "1–32 числа через пробел или запятую; одно число - поиск формулы для него",
  "32×32 grid": "сетка 32×32",
  "8×8 grid": "сетка 8×8",
  "A search will appear here after you type a sequence or pick a puzzle.": "Здесь появится поиск после ввода последовательности или выбора загадки.",

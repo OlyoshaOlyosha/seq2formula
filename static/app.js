@@ -895,19 +895,23 @@ function updateRaceLog(msg) {
 function renderTerms(best) {
   const seq = state.puzzleTerms;
   if (!seq) return;
+  // A single-number run keeps one term but scores at several n: the table
+  // widens to the scored points and repeats the constant target.
+  const width = Math.max(seq.length, best.values === null ? 0 : best.values.length);
+  const targetVals = seq.length === 1 && width > 1 ? Array(width).fill(seq[0]) : seq;
   const head = $("termsHead");
   head.innerHTML = "";
   addCell(head, "th", "n");
-  seq.forEach((_, i) => addCell(head, "th", String(i + 1)));
+  for (let i = 1; i <= width; i++) addCell(head, "th", String(i));
 
-  buildTermsRow($("termsTarget"), "Target:", seq.map(fmtNum));
+  buildTermsRow($("termsTarget"), "Target:", targetVals.map(fmtNum));
   const got = best.values === null
-    ? seq.map(() => "—")
+    ? targetVals.map(() => "—")
     : best.values.map(fmtNum);
   buildTermsRow($("termsGot"), "Result:", got);
   const errRow = [];
   if (best.errors === null) {
-    seq.forEach(() => errRow.push("—"));
+    targetVals.forEach(() => errRow.push("—"));
   } else {
     best.errors.forEach((e) => errRow.push(e < 1e-9 ? "0" : fmtPercent(e)));
   }
@@ -3078,15 +3082,6 @@ function discardRun() {
   if (!action) return;
   control("stop");
   if (action === "stop-and-idle") setStatus("idle");
-}
-
-function parseTerms(text) {
-  const parts = text.split(/[\s,;]+/).filter(Boolean);
-  if (!parts.length) throw new Error("the sequence is empty");
-  const terms = parts.map(Number);
-  if (terms.some((t) => !isFinite(t))) throw new Error("not all values are numbers");
-  if (terms.length < 2 || terms.length > 32) throw new Error("a sequence must be 2 to 32 members long");
-  return terms;
 }
 
 async function startRun(event) {

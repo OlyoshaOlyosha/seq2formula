@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 
 const require = createRequire(import.meta.url);
-const { runAction, errorKey, textToLatex, displayFormula, searchSummary } = require("../static/logic.js");
+const { runAction, errorKey, parseTerms, textToLatex, displayFormula, searchSummary } = require("../static/logic.js");
 
 test("switching tasks stops a running or paused run", () => {
   assert.equal(runAction("running"), "stop");
@@ -94,4 +94,16 @@ test("displayed formula text spells prev as the previous term", () => {
   assert.equal(displayFormula("prev ^ 2 + 1"), "aₙ₋₁ ^ 2 + 1");
   assert.equal(displayFormula("n + 1"), "n + 1");
   assert.equal(displayFormula(undefined), undefined);
+});
+
+test("one number parses (a constant-formula search)", () => {
+  assert.deepEqual(parseTerms("3.14159"), [3.14159]);
+});
+
+test("1 to 32 numbers are accepted, more are not", () => {
+  assert.equal(parseTerms("1 2 4 8 16").length, 5);
+  assert.equal(parseTerms(Array.from({ length: 32 }, (_, i) => i + 1).join(" ")).length, 32);
+  assert.throws(() => parseTerms(Array.from({ length: 33 }, (_, i) => i + 1).join(" ")), /1 to 32/);
+  assert.throws(() => parseTerms(""), /empty/);
+  assert.throws(() => parseTerms("1 x"), /numbers/);
 });

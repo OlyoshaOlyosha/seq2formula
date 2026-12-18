@@ -10,6 +10,17 @@ function runAction(status) {
   return "stop";
 }
 
+// Parse the sequence field. One number is a search for a constant formula,
+// so 1..32 values are accepted.
+function parseTerms(text) {
+  const parts = text.split(/[\s,;]+/).filter(Boolean);
+  if (!parts.length) throw new Error("the sequence is empty");
+  const terms = parts.map(Number);
+  if (terms.some((t) => !isFinite(t))) throw new Error("not all values are numbers");
+  if (terms.length < 1 || terms.length > 32) throw new Error("a sequence must be 1 to 32 members long");
+  return terms;
+}
+
 // Map a server error message to the i18n key that renders it (with its
 // arguments), or null when it is not one of the known messages. The API
 // stays English; the page translates at display time.
@@ -174,5 +185,5 @@ function displayFormula(text) {
 }
 
 if (typeof module !== "undefined" && module.exports) {
-  module.exports = { runAction, errorKey, textToLatex, displayFormula, searchSummary };
+  module.exports = { runAction, errorKey, parseTerms, textToLatex, displayFormula, searchSummary };
 }
