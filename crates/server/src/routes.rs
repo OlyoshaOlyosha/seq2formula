@@ -299,6 +299,8 @@ pub async fn get_puzzles(State(manager): State<SharedManager>) -> Json<Value> {
                 _ => "medium",
             }
         });
+        // the open tier has no reference formula: never a difficulty badge
+        let difficulty = if p.get("tier") == Some(&json!(6)) { "open" } else { difficulty };
         if let Some(o) = p.as_object_mut() {
             o.insert("ref_size".into(), json!(ref_size));
             o.insert("difficulty".into(), json!(difficulty));
@@ -691,7 +693,8 @@ pub async fn get_stats(State(manager): State<SharedManager>) -> Json<Value> {
         })
         .collect();
     Json(json!({
-        "total": puzzles.len(),
+        // the open tier has no known formula, so it is not part of the rated total
+        "total": puzzles.iter().filter(|p| p.get("tier") != Some(&json!(6))).count(),
         "solved": best.len(),
         "by_tier": by_tier,
         "records": clean,

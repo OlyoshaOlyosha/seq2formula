@@ -1352,6 +1352,59 @@
         "prev"
       ],
       "name_ru": "Цепочка квадратов"
+    },
+    {
+      "id": "t5-prime-indicator",
+      "tier": 5,
+      "name": "Prime indicator",
+      "terms": [
+        0,
+        1,
+        1,
+        0,
+        1,
+        0,
+        1,
+        0,
+        0,
+        0,
+        1,
+        0,
+        1,
+        0,
+        0,
+        0,
+        1,
+        0,
+        1,
+        0
+      ],
+      "reference": "if(n > 1, (n-1)! mod n = n - 1, 0)",
+      "requires": [
+        "fact",
+        "mod",
+        "if"
+      ],
+      "name_ru": "Индикатор простоты"
+    },
+    {
+      "id": "open-primes",
+      "tier": 6,
+      "name": "Primes",
+      "terms": [
+        2,
+        3,
+        5,
+        7,
+        11,
+        13,
+        17,
+        19,
+        23,
+        29
+      ],
+      "reference": "",
+      "name_ru": "Простые числа"
     }
   ]
 }

@@ -2020,6 +2020,12 @@ async function loadPuzzles() {
   setTimeout(() => { if (window.i18n && i18n.lang !== "en") i18n.apply(); }, 500);
   const data = await api("/api/puzzles");
   PUZZLE_CACHE = data.puzzles;
+  const countHint = $("puzzleCountHint");
+  if (countHint) {
+    const levels = new Set(PUZZLE_CACHE.map((p) => p.tier)).size;
+    countHint.textContent =
+      i18n.t("{0} sequences, {1} difficulty levels", PUZZLE_CACHE.length, levels);
+  }
   const select = $("puzzleSelect");
   const menu = $("puzzleSelectMenu");
   const keep = select.value;
@@ -2054,17 +2060,52 @@ async function loadPuzzles() {
   select.appendChild(own);
   
   const tiers = { 1: "T1 · linear", 2: "T2 · powers", 3: "T3 · mixed",
-                  4: "T4 · new operations", 5: "T5 · very hard" };
+                  4: "T4 · new operations", 5: "T5 · very hard",
+                  6: "Open · no known formula" };
+  const collapsedGroups = new Set(
+    JSON.parse(localStorage.getItem("seq2formula_puzzleGroups") || "[]"));
+  const knownGroups = localStorage.getItem("seq2formula_puzzleGroups") !== null;
                   
-  for (const tier of [1, 2, 3, 4, 5]) {
+  for (const tier of [1, 2, 3, 4, 5, 6]) {
     const group = document.createElement("optgroup");
     group.label = tiers[tier];
     select.appendChild(group);
     
     const menuGroup = document.createElement("div");
     menuGroup.className = "modern-select-group";
-    menuGroup.textContent = tiers[tier];
+    menuGroup.dataset.tier = String(tier);
+    const groupLabel = document.createElement("span");
+    groupLabel.textContent = tiers[tier];
+    const groupCount = document.createElement("span");
+    groupCount.className = "modern-select-group-count";
+    groupCount.textContent = String(PUZZLE_CACHE.filter((x) => x.tier === tier).length);
+    const groupChevron = document.createElement("span");
+    groupChevron.className = "modern-select-group-chevron";
+    groupChevron.textContent = "▸";
+    menuGroup.append(groupLabel, groupCount, groupChevron);
     menu.appendChild(menuGroup);
+
+    const itemsBox = document.createElement("div");
+    itemsBox.className = "modern-select-items";
+    menu.appendChild(itemsBox);
+    // First visit: everything folded except the group of the selected puzzle.
+    const activeTier = PUZZLE_CACHE.find((x) => x.id === keep)?.tier;
+    const startCollapsed = knownGroups
+      ? collapsedGroups.has(String(tier))
+      : tier !== (activeTier || 1);
+    if (startCollapsed) {
+      itemsBox.hidden = true;
+      menuGroup.classList.add("collapsed");
+    }
+    menuGroup.addEventListener("click", () => {
+      const willCollapse = !itemsBox.hidden;
+      itemsBox.hidden = willCollapse;
+      menuGroup.classList.toggle("collapsed", willCollapse);
+      const saved = new Set(
+        JSON.parse(localStorage.getItem("seq2formula_puzzleGroups") || "[]"));
+      if (willCollapse) saved.add(String(tier)); else saved.delete(String(tier));
+      localStorage.setItem("seq2formula_puzzleGroups", JSON.stringify([...saved]));
+    });
     
     for (const p of PUZZLE_CACHE.filter((x) => x.tier === tier)) {
       // 1. Hidden native option
@@ -2114,7 +2155,7 @@ async function loadPuzzles() {
         togglePuzzleMenu(false);
       });
       
-      menu.appendChild(item);
+      itemsBox.appendChild(item);
     }
   }
   
@@ -2160,15 +2201,31 @@ function applyPuzzleFilters() {
     item.style.display = match ? "" : "none";
   });
 
+  // While filtering, unfold every group so matches are visible; when the
+  // filters clear, go back to the remembered folded state.
+  const filtering = q !== "" || status !== "all" || diff !== "all";
+  if (filtering) {
+    document.querySelectorAll(".modern-select-items").forEach((box) => { box.hidden = false; });
+    document.querySelectorAll(".modern-select-group").forEach((g) => g.classList.remove("collapsed"));
+  } else {
+    const saved = new Set(
+      JSON.parse(localStorage.getItem("seq2formula_puzzleGroups") || "[]"));
+    document.querySelectorAll(".modern-select-group").forEach((g) => {
+      const box = g.nextElementSibling;
+      if (!box) return;
+      const folded = saved.has(g.dataset.tier);
+      box.hidden = folded;
+      g.classList.toggle("collapsed", folded);
+    });
+  }
+
   // Hide tier groups that have no visible items
   document.querySelectorAll(".modern-select-group").forEach(group => {
-    let hasVisible = false;
-    let next = group.nextElementSibling;
-    while (next && !next.classList.contains("modern-select-group")) {
-      if (next.style.display !== "none") hasVisible = true;
-      next = next.nextElementSibling;
-    }
+    const box = group.nextElementSibling;
+    const hasVisible = box && [...box.querySelectorAll(".modern-select-item")]
+      .some((item) => item.style.display !== "none");
     group.style.display = hasVisible ? "" : "none";
+    if (box) box.style.display = hasVisible ? "" : "none";
   });
 }
 
@@ -2350,7 +2407,7 @@ async function loadLibrary() {
     const title = document.createElement("td");
     const dot = document.createElement("span");
     dot.className = `diff-dot ${p.difficulty || "unseen"}`;
-    dot.title = p.difficulty === "easy" ? "Easy" : p.difficulty === "medium" ? "Medium" : p.difficulty === "hard" ? "Hard" : "Not solved yet";
+    dot.title = p.difficulty === "easy" ? "Easy" : p.difficulty === "medium" ? "Medium" : p.difficulty === "hard" ? "Hard" : p.difficulty === "open" ? "No known formula" : "Not solved yet";
     title.appendChild(dot);
     title.innerHTML += `<b>${pzName(p)}</b><br><span style="color:var(--faint);font-size:12px; margin-left: 14px;">${p.terms.join(" ")}</span>`;
     const hint = hints[p.terms.join(",")];
@@ -2856,7 +2913,7 @@ function refreshAll() {
 }
 
 /* Library summary: solved fraction, per-tier aggregates, records. */
-const TIER_LABELS = { 1: "T1", 2: "T2", 3: "T3", 4: "T4", 5: "T5" };
+const TIER_LABELS = { 1: "T1", 2: "T2", 3: "T3", 4: "T4", 5: "T5", 6: "Open" };
 
 async function loadStats() {
   // the async body fills the DOM after awaits — translate after it settles

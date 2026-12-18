@@ -59,7 +59,7 @@
               <input type="search" id="puzzleSearch" class="input puzzle-search" placeholder="Search sequences…">
             </div>
           </div>
-          <span class="field-hint">65 sequences, five difficulty levels</span>
+          <span class="field-hint" id="puzzleCountHint">65 sequences, five difficulty levels</span>
         </div>
         <label class="field field-ref">
           <span class="field-label">Reference formula (optional)</span>
@@ -502,6 +502,7 @@
             <option value="3">T3</option>
             <option value="4">T4</option>
             <option value="5">T5</option>
+            <option value="6">Open</option>
           </select>
           <select id="engineFilter" class="input table-search" style="width: 110px;" title="Show only rows solved by one engine">
             <option value="all">All engines</option>
