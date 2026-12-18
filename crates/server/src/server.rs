@@ -44,6 +44,7 @@ pub fn router(manager: SharedManager, root: &Path) -> Router {
         .route("/api/run", post(crate::routes::post_run))
         .route("/api/control", post(crate::routes::post_control))
         .route("/api/speed", post(crate::routes::post_speed))
+        .route("/api/server/restart", post(crate::routes::post_server_restart))
         .route("/ws", any(ws_handler))
         .with_state(manager)
         .route("/", get(index))

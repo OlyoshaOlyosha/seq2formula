@@ -321,6 +321,12 @@ impl ApiError {
     pub fn not_found(message: impl Into<String>) -> Self {
         Self { status: 404, message: message.into() }
     }
+
+    /// A failure on the server side (500).
+    #[must_use]
+    pub fn internal(message: impl Into<String>) -> Self {
+        Self { status: 500, message: message.into() }
+    }
 }
 
 /// Mutable state of the single active run.

@@ -5,13 +5,13 @@
 
 use axum::Json;
 use axum::extract::{Path, State};
-use axum::http::StatusCode;
+use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use serde_json::{Value, json};
 
 use crate::manager::{
-    Action, ApiError, AutopilotItem, Mode, RunRequest, SharedManager, control, hall_of_fame,
-    next_autopilot_run, start, validate_strokes,
+    Action, ApiError, AutopilotItem, Mode, RunRequest, SharedManager, Status, control,
+    hall_of_fame, next_autopilot_run, start, validate_strokes,
 };
 use crate::storage::limits;
 
@@ -369,6 +369,50 @@ fn hint_rows(puzzles: &[Value], curiosities: &[Value]) -> Vec<Value> {
             })
         })
         .collect()
+}
+
+/// `POST /api/server/restart` - relaunch this binary on the same port and
+/// exit. The dashboard reconnects over the WebSocket. Refused while a run
+/// is active so no in-flight state is cut off.
+pub async fn post_server_restart(
+    State(manager): State<SharedManager>,
+    headers: HeaderMap,
+) -> Result<Json<Value>, ApiError> {
+    {
+        let state = manager.lock();
+        if matches!(state.status, Status::Running | Status::Paused) {
+            return Err(ApiError::conflict("stop the run before restarting the server"));
+        }
+    }
+    // The port is not stored anywhere: take it from the request's Host.
+    let port = headers
+        .get(header::HOST)
+        .and_then(|v| v.to_str().ok())
+        .and_then(|h| h.rsplit(':').next())
+        .and_then(|p| p.parse::<u16>().ok());
+    let exe = std::env::current_exe()
+        .map_err(|e| ApiError::internal(format!("cannot locate the server binary: {e}")))?;
+    let mut cmd = std::process::Command::new(exe);
+    cmd.arg("--no-browser").arg("--restart-wait").arg("1500");
+    if let Some(port) = port {
+        cmd.arg("--port").arg(port.to_string());
+    }
+    cmd.stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null());
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
+    }
+    cmd.spawn().map_err(|e| ApiError::internal(format!("cannot start the new server: {e}")))?;
+    // Let the response leave before this process dies; the child waits
+    // `--restart-wait` ms so the port is free by the time it binds.
+    tokio::spawn(async {
+        tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+        std::process::exit(0);
+    });
+    Ok(Json(json!({"ok": true, "port": port})))
 }
 
 #[cfg(test)]

@@ -2012,6 +2012,11 @@ function setConn(ok) {
   state.wsOk = ok;
   $("connDot").className = "dot " + (ok ? "on" : "off");
   $("connText").textContent = ok ? "server connected" : "no connection to the server";
+  const restart = $("restartServer");
+  if (ok && restart) {
+    restart.disabled = false;
+    restart.textContent = i18n.t("Restart server");
+  }
 }
 
 /* ---------- REST ---------- */
@@ -3663,6 +3668,22 @@ function bindControls() {
   // settings form: save / reset, slider upper bound follows speed_max
   $("settingsForm").addEventListener("submit", saveSettings);
   $("settingsReset").addEventListener("click", resetSettings);
+
+  // restart the local server: it relaunches on the same port and the
+  // WebSocket reconnects by itself
+  $("restartServer").addEventListener("click", async () => {
+    const btn = $("restartServer");
+    btn.disabled = true;
+    btn.textContent = i18n.t("Restarting…");
+    try {
+      await api("/api/server/restart", {}, "POST");
+      setConn(false);
+    } catch (e) {
+      btn.disabled = false;
+      btn.textContent = i18n.t("Restart server");
+      pushLogEntry({ pre: i18n.t("restart failed:"), text: String(e.message || e), cls: "log-shock" });
+    }
+  });
   
   // Auto-save notification toggles so the user doesn't have to click "Save"
   $("setNotifyFlash").addEventListener("change", saveSettings);
