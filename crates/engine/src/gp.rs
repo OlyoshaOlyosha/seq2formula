@@ -109,6 +109,9 @@ pub struct GPConfig {
     pub expr_base: bool,
     /// Allow Binet-style conjugate pairs of powers. Off by default.
     pub binet: bool,
+    /// Charge extra parsimony for long decimal constants, so the search
+    /// prefers round numbers and named constants. Off by default.
+    pub round_consts: bool,
     /// Functional mode: fit this target function (sampled `x` and its
     /// values) instead of the sequence. Off by default.
     pub functional: Option<FnTarget>,
@@ -146,6 +149,7 @@ impl Default for GPConfig {
             recurrence: false,
             expr_base: false,
             binet: false,
+            round_consts: false,
             functional: None,
             adaptive_rates: false,
         }
@@ -290,6 +294,8 @@ pub struct GPEngine<R: Rng> {
     pub expr_base: bool,
     /// Binet-style conjugate pairs of powers allowed.
     pub binet: bool,
+    /// Extra parsimony for long decimal constants.
+    pub round_consts: bool,
     /// Functional mode target, if any.
     pub functional: Option<FnTarget>,
     pub rng: R,
@@ -355,6 +361,7 @@ impl<R: Rng> GPEngine<R> {
         let recur = cfg.recurrence;
         let expr_base = cfg.expr_base;
         let binet = cfg.binet;
+        let round_consts = cfg.round_consts;
         let functional = cfg.functional.clone();
         let population = initial_population(
             &mut rng,
@@ -388,6 +395,7 @@ impl<R: Rng> GPEngine<R> {
             recur,
             expr_base,
             binet,
+            round_consts,
             functional,
             rng,
             generation: 0,
@@ -426,6 +434,7 @@ impl<R: Rng> GPEngine<R> {
         let mut phase = started;
         self.timings.clear();
         let parsimony = if self.solved { self.cfg.shrink_parsimony } else { self.cfg.parsimony };
+        let round_consts = self.round_consts;
         let seq = &self.seq;
         let ops = &self.ops;
         let functional = self.functional.as_ref();
@@ -437,11 +446,14 @@ impl<R: Rng> GPEngine<R> {
             .par_iter()
             .map(|node| {
                 let simplified = simplify(node, ops);
-                let score = if let Some(target) = functional {
+                let mut score = if let Some(target) = functional {
                     score_function(&simplified, &target.xs, &target.ys, parsimony)
                 } else {
                     score_candidate(&simplified, seq, parsimony)
                 };
+                if round_consts {
+                    score.fitness -= parsimony * simplified.fraction_penalty();
+                }
                 (simplified, score)
             })
             .collect();

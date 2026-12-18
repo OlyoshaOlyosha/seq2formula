@@ -539,6 +539,7 @@ impl RunManager {
 
 /// Enabled grammar features split out of the flat token list.
 #[derive(Debug, Clone)]
+#[allow(clippy::struct_excessive_bools)] // one bool per opt-in grammar chip
 pub struct GrammarSet {
     /// `None` = the full set.
     pub ops: Option<Vec<BinOpKind>>,
@@ -550,6 +551,8 @@ pub struct GrammarSet {
     pub expr_base: bool,
     /// Binet-style conjugate pairs of powers, off unless requested.
     pub binet: bool,
+    /// Extra parsimony for long decimal constants, off unless requested.
+    pub round_consts: bool,
 }
 
 /// Split the flat feature-token list into (ops, funcs, consts); `None`
@@ -566,6 +569,7 @@ pub fn validate_grammar(ops: Option<&[String]>) -> Result<GrammarSet, ApiError> 
             recurrence: false,
             expr_base: false,
             binet: false,
+            round_consts: false,
         });
     };
     if tokens.is_empty() {
@@ -580,7 +584,7 @@ pub fn validate_grammar(ops: Option<&[String]>) -> Result<GrammarSet, ApiError> 
             !op_names.contains(&t.as_str())
                 && !cmp_names.contains(&t.as_str())
                 && !func_names.contains(&t.as_str())
-                && !["pi", "e", "if", "prev", "^ek", "^cp"].contains(&t.as_str())
+                && !["pi", "e", "if", "prev", "^ek", "^cp", "round"].contains(&t.as_str())
         })
         .collect();
     if !bad.is_empty() {
@@ -612,6 +616,7 @@ pub fn validate_grammar(ops: Option<&[String]>) -> Result<GrammarSet, ApiError> 
     let recurrence = ordered.iter().any(|t| t == "prev");
     let expr_base = ordered.iter().any(|t| t == "^ek");
     let binet = ordered.iter().any(|t| t == "^cp");
+    let round_consts = ordered.iter().any(|t| t == "round");
     Ok(GrammarSet {
         ops: Some(bin_ops),
         funcs: Some(funcs),
@@ -619,6 +624,7 @@ pub fn validate_grammar(ops: Option<&[String]>) -> Result<GrammarSet, ApiError> 
         recurrence,
         expr_base,
         binet,
+        round_consts,
     })
 }
 
@@ -970,6 +976,7 @@ pub fn start(manager: &SharedManager, request: &RunRequest) -> Result<Value, Api
                 recurrence: grammar.recurrence,
                 expr_base: grammar.expr_base,
                 binet: grammar.binet,
+                round_consts: grammar.round_consts,
                 functional: functional.clone(),
                 adaptive_rates: true,
                 shrink_generations: settings.shrink_generations,
@@ -1838,5 +1845,8 @@ mod tests {
         assert!(g.binet);
         assert!(!g.expr_base);
         assert!(!validate_grammar(Some(&plain)).unwrap().binet);
+        let round: Vec<String> = ["+", "round"].iter().map(ToString::to_string).collect();
+        assert!(validate_grammar(Some(&round)).unwrap().round_consts);
+        assert!(!validate_grammar(Some(&plain)).unwrap().round_consts);
     }
 }

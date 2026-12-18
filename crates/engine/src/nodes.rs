@@ -14,6 +14,8 @@ use std::fmt::Write as _;
 /// Serialization depth cap: `from_json` is fed WebSocket/JSON data, so a
 /// hostile or corrupt payload must not blow the stack.
 pub const MAX_JSON_DEPTH: usize = 64;
+/// Most fractional digits one constant can be charged for.
+pub const MAX_FRACTION_PENALTY: usize = 8;
 
 /// Math constants, mirroring `math.pi` / `math.e` in Python.
 pub const PI: f64 = std::f64::consts::PI;
@@ -231,6 +233,29 @@ impl Node {
             Self::Neg(child) => 1.0 + child.weighted_size(),
             Self::Const(value) => const_weight(*value),
             Self::Var | Self::Prev => 1.0,
+        }
+    }
+
+    /// Extra parsimony for long decimal constants: the digits after the
+    /// first decimal one, capped per constant. Specials (π, e) are free
+    /// and so are halves - they are primitives, not accidents of folding.
+    #[must_use]
+    pub fn fraction_penalty(&self) -> f64 {
+        match self {
+            Self::BinOp(_, left, right) => left.fraction_penalty() + right.fraction_penalty(),
+            Self::If(cond, then, otherwise) => {
+                cond.fraction_penalty() + then.fraction_penalty() + otherwise.fraction_penalty()
+            }
+            Self::UnOp(_, child) | Self::Neg(child) => child.fraction_penalty(),
+            Self::Const(value) => {
+                if (*value - PI).abs() < 1e-12 || (*value - E).abs() < 1e-12 {
+                    return 0.0;
+                }
+                let text = format!("{value}");
+                let digits = text.split_once('.').map_or(0, |(_, frac)| frac.len());
+                (digits.saturating_sub(1)).min(MAX_FRACTION_PENALTY) as f64
+            }
+            Self::Var | Self::Prev => 0.0,
         }
     }
 
@@ -768,6 +793,16 @@ mod tests {
 
     fn c(v: f64) -> Node {
         Node::Const(v)
+    }
+
+    #[test]
+    fn fraction_penalty_charges_long_decimals_only() {
+        assert_eq!(c(2.0).fraction_penalty(), 0.0); // integer
+        assert_eq!(c(0.5).fraction_penalty(), 0.0); // half: a primitive
+        assert_eq!(c(PI).fraction_penalty(), 0.0); // special: free
+        assert_eq!(c(1.234_234).fraction_penalty(), 5.0); // 6 digits - 1
+        let monster = Node::binop(BinOpKind::Sub, c(1.234_234_235_423_42), c(0.432_423_423));
+        assert!(monster.fraction_penalty() > c(2.0).fraction_penalty());
     }
 
     #[test]

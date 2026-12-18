@@ -102,6 +102,7 @@ fn run(p: &Value) -> Row {
             },
             epsilon: env_f64("EPSILON").unwrap_or(0.0),
             migration_interval: env_f64("MIGRATION").unwrap_or(0.0) as u64,
+            round_consts: std::env::var("ROUND").is_ok_and(|v| v == "1"),
             ..GPConfig::default()
         };
         let mut eng = Portfolio::new(

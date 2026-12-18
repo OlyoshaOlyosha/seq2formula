@@ -71,6 +71,7 @@ fn gp_solved(p: &Value, expr_base: bool) -> usize {
                     engine::Selection::Tournament
                 },
                 epsilon: std::env::var("EPSILON").ok().and_then(|v| v.parse().ok()).unwrap_or(0.0),
+                round_consts: std::env::var("ROUND").is_ok_and(|v| v == "1"),
                 adaptive_rates: std::env::var("ADAPTIVE").is_ok_and(|v| v == "1"),
                 ..GPConfig::default()
             };
