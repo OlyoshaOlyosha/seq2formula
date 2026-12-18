@@ -3397,6 +3397,12 @@ function initFromUrlAndStorage() {
   if (savedSeed !== null) $("seedInput").value = savedSeed.replace(/\D/g, "");
   const savedRef = localStorage.getItem("seq2formula_ref");
   if (savedRef) $("refInput").value = savedRef;
+  // The "continue from the best saved result" choice survives a reload too.
+  const resumeChk = $("resumeChk");
+  resumeChk.checked = localStorage.getItem("seq2formula_resume") === "1";
+  resumeChk.addEventListener("change", () => {
+    localStorage.setItem("seq2formula_resume", resumeChk.checked ? "1" : "0");
+  });
 
   // Remembered puzzle selection is applied later: the select is empty
   // until loadPuzzles() fills it. See loadPuzzles() for the restore.

@@ -485,6 +485,8 @@ body {
   letter-spacing: 0.04em;
   text-transform: uppercase;
   flex: none;
+  min-width: 118px;
+  text-align: right;
 }
 .clickable-group {
   cursor: pointer;
