@@ -155,4 +155,19 @@ mod tests {
         assert_eq!(term_error(2.0, 1.0), 1.0);
         assert!((term_error(1.5, 2.0) - 0.25).abs() < 1e-12);
     }
+
+    #[test]
+    fn a_constant_target_rejects_n_and_accepts_constants() {
+        // One number is searched as a constant target: the formula must give
+        // the same value at every n.
+        let xs: Vec<f64> = (1..=5).map(f64::from).collect();
+        let pi = std::f64::consts::PI;
+        let pi_ys = vec![pi; xs.len()];
+        assert!(score_function(&c(pi), &xs, &pi_ys, 0.003).exact);
+        assert!(!score_function(&Node::Var, &xs, &pi_ys, 0.003).exact);
+
+        let five = vec![5.0; xs.len()];
+        assert!(score_function(&c(5.0), &xs, &five, 0.003).exact);
+        assert!(!score_function(&Node::Var, &xs, &five, 0.003).exact);
+    }
 }
