@@ -251,6 +251,40 @@ function astToLatexT(ast) {
 
 /* ---------- charts (uPlot) ---------- */
 
+// Live charts show only the newest generations: a constant x width keeps
+// the points sliding left instead of rescaling the whole curve.
+// Axis ranges that only ever widen during a run: the y axis stops jumping
+// when the current maximum changes, and the full history stays visible.
+const chartRange = { fitness: [0, 1], error: [0, 0.01], diversity: [0, 1] };
+function resetChartRanges() {
+  chartRange.fitness = [0, 1];
+  chartRange.error = [0, 0.01];
+  chartRange.diversity = [0, 1];
+}
+function widenRange(range, arrays) {
+  for (const a of arrays) {
+    for (const v of a) {
+      if (!Number.isFinite(v)) continue;
+      if (v < range[0]) range[0] = v;
+      if (v > range[1]) range[1] = v;
+    }
+  }
+  const pad = (range[1] - range[0]) * 0.05 || 0.5;
+  return { min: range[0] - pad, max: range[1] + pad };
+}
+
+// The charts are built before the locale file has loaded, so their axis and
+// series labels are English on the first pass; this re-runs them once i18n
+// is ready (i18n.t is idempotent: a translated label has no key of its own).
+function localizeCharts() {
+  for (const ch of Object.values(state.charts)) {
+    if (!ch || !ch.axes) continue;
+    for (const ax of ch.axes) if (ax && ax.label) ax.label = i18n.t(ax.label);
+    for (const se of ch.series) if (se && se.label) se.label = i18n.t(se.label);
+    ch.setData(ch.data);
+  }
+}
+
 const CHART_COLORS = {
   accent: "#8b93f8", muted: "#b4b4ba", grid: "#232327",
   faint: "#94949b", amber: "#e2a655", teal: "#4ec9b0", positive: "#3fc07a",
@@ -408,6 +442,7 @@ function resizeCharts() {
 }
 
 function resetBuffers() {
+  resetChartRanges();
   state.buffers = {
     gen: [], bestF: [], meanF: [], bestE: [], meanE: [], div: [],
     sizesX: [], sizesY: [],
@@ -435,10 +470,14 @@ function scheduleChartUpdate() {
     state.rafPending = false;
     const b = state.buffers;
     if (!b) return;
+    // Full history, with y ranges that only widen: no rescale jumps.
     state.charts.fitness.setData([b.gen, b.bestF, b.meanF]);
     state.charts.error.setData([b.gen, b.bestE, b.meanE]);
     state.charts.diversity.setData([b.gen, b.div]);
     state.charts.sizes.setData([b.sizesX, b.sizesY]);
+    state.charts.fitness.setScale("y", widenRange(chartRange.fitness, [b.bestF, b.meanF]));
+    state.charts.error.setScale("y", widenRange(chartRange.error, [b.bestE, b.meanE]));
+    state.charts.diversity.setScale("y", widenRange(chartRange.diversity, [b.div]));
     
     // Force the legend to show the latest values by moving the cursor.
     // uPlot's setCursor({ idx }) is flaky if the chart hasn't fully laid
@@ -3958,6 +3997,7 @@ connectWS();
 setStatus("idle");
 i18n.ready.then(() => {
   if (i18n.lang !== "en") i18n.apply();
+  localizeCharts();
   // settings -> interface language select (one entry per locale folder)
   const sel = document.getElementById("setLang");
   if (sel) {

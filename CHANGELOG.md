@@ -10,6 +10,7 @@ All notable changes to this project are documented here. Format based on
 
 ### Changed
 - The terms table reads Target / Result / Error, and every chart label and legend goes through the interface language instead of staying English. The fitness line, the near-hit gallery caption and the difficulty titles are translated too.
+- The live fitness, error and diversity charts keep their full history, with y ranges that only widen during a run, so the curves stop jumping when the maximum changes.
 
 ### Fixed
 - The formula copy badge no longer claims "copied" when the clipboard refused the write; it reports the failure instead.
