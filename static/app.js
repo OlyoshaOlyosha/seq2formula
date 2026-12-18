@@ -587,7 +587,7 @@ function applyGen(msg) {
     updateEvoBtn();
   }
   const sub = [];
-  sub.push(`fitness ${fmtNum(msg.best.fitness)}`);
+  sub.push(`${i18n.t("fitness")} ${fmtNum(msg.best.fitness)}`);
   if (msg.best.exact) sub.push(`<span class="ok">${i18n.t("exact match by values")}</span>`);
   $("bestSub").innerHTML = sub.join(" · ");
   $("heroLabel").textContent = i18n.t(msg.solved && !msg.solved_now
@@ -2472,7 +2472,7 @@ async function loadLibrary() {
     const title = document.createElement("td");
     const dot = document.createElement("span");
     dot.className = `diff-dot ${p.difficulty || "unseen"}`;
-    dot.title = p.difficulty === "easy" ? "Easy" : p.difficulty === "medium" ? "Medium" : p.difficulty === "hard" ? "Hard" : p.difficulty === "open" ? "No known formula" : "Not solved yet";
+    dot.title = i18n.t(p.difficulty === "easy" ? "Easy" : p.difficulty === "medium" ? "Medium" : p.difficulty === "hard" ? "Hard" : p.difficulty === "open" ? "No known formula" : "Not solved yet");
     title.appendChild(dot);
     title.innerHTML += `<b>${pzName(p)}</b><br><span style="color:var(--faint);font-size:12px; margin-left: 14px;">${p.terms.join(" ")}</span>`;
     const hint = hints[p.terms.join(",")];
@@ -2826,8 +2826,8 @@ async function loadCurveCuriosities() {
   const data = await api("/api/curve_curiosities");
   if (data.threshold) {
     $("curveCurioCaption").textContent =
-      i18n.t("Near-hit gallery: error between ")
-      + fmtPercent(data.threshold.min) + " and " + fmtPercent(data.threshold.max);
+      i18n.t("Near-hit gallery: error between {0} and {1}",
+             fmtPercent(data.threshold.min), fmtPercent(data.threshold.max));
   }
   const rows = $("curveCurioRows");
   rows.innerHTML = "";
