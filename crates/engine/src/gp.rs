@@ -298,6 +298,16 @@ pub struct GPEngine<R: Rng> {
     pub timings: Vec<(&'static str, f64)>,
 }
 
+/// Python-tuple-compatible key for rounded values: `-0.0` equals `0.0`,
+/// while a NaN key never equals anything (the callers count each one on its
+/// own, as a Python set or Counter does).
+fn value_key(values: &[f64]) -> Option<Vec<u64>> {
+    if values.iter().any(|x| x.is_nan()) {
+        return None;
+    }
+    Some(values.iter().map(|x| if *x == 0.0 { 0 } else { x.to_bits() }).collect())
+}
+
 /// Record one phase's duration and restart the clock.
 fn mark(timings: &mut Vec<(&'static str, f64)>, name: &'static str, since: &mut Instant) {
     timings.push((name, since.elapsed().as_secs_f64() * 1000.0));
@@ -416,9 +426,20 @@ impl<R: Rng> GPEngine<R> {
             .collect();
         mark(&mut self.timings, "score", &mut phase);
 
+        // One rounded key per individual, reused by the stats and by the
+        // clone grouping below (rounding is the expensive part of both).
+        let keys: Vec<Option<Vec<u64>>> = scored
+            .iter()
+            .map(|(_, sc)| {
+                sc.values
+                    .as_ref()
+                    .and_then(|v| value_key(&v.iter().map(|x| py_round(*x, 4)).collect::<Vec<_>>()))
+            })
+            .collect();
+
         // Stats come from the raw scores: the winner-take-all override
         // below would plunge the dashboard's mean fitness to -1.
-        let stats = Self::stats(&scored);
+        let stats = Self::stats(&scored, &keys);
 
         if self.solved {
             // Winner-take-all shrink: almost-correct trees must not
@@ -453,25 +474,16 @@ impl<R: Rng> GPEngine<R> {
 
         // Fitness sharing: penalize clones after determining new_best.
         if !self.solved {
-            // Group by value, like Python's Counter over rounded tuples.
-            // Linear scan on == (not hashed bits) keeps Python's exact
-            // semantics: -0.0 == 0.0, NaN never equals itself.
-            let keys: Vec<Option<Vec<f64>>> = scored
-                .iter()
-                .map(|(_, sc)| {
-                    sc.values.as_ref().map(|v| v.iter().map(|x| py_round(*x, 4)).collect())
-                })
-                .collect();
-            let mut groups: Vec<(Vec<f64>, usize)> = Vec::new();
+            // Group by value, like Python's Counter over rounded tuples;
+            // the key keeps its semantics (-0.0 == 0.0, NaN never matches).
+            let mut groups: std::collections::HashMap<&[u64], usize> =
+                std::collections::HashMap::new();
             for key in keys.iter().flatten() {
-                match groups.iter_mut().find(|(k, _)| k == key) {
-                    Some((_, count)) => *count += 1,
-                    None => groups.push((key.clone(), 1)),
-                }
+                *groups.entry(key).or_insert(0) += 1;
             }
             for ((_, sc), key) in scored.iter_mut().zip(&keys) {
                 if let Some(key) = key {
-                    if let Some((_, count)) = groups.iter().find(|(k, _)| k == key) {
+                    if let Some(count) = groups.get(key.as_slice()) {
                         if *count > 1 {
                             sc.fitness -= (*count - 1) as f64 * 0.001;
                         }
@@ -874,7 +886,7 @@ impl<R: Rng> GPEngine<R> {
 
     // -- statistics -----------------------------------------------------
 
-    fn stats(scored: &[(Node, Score)]) -> Value {
+    fn stats(scored: &[(Node, Score)], keys: &[Option<Vec<u64>>]) -> Value {
         let all_scores: Vec<&Score> = scored.iter().map(|(_, s)| s).collect();
         let sizes: Vec<usize> = all_scores.iter().map(|s| s.size).collect();
         let mut hist = vec![0usize; SIZE_HIST_BINS];
@@ -883,16 +895,21 @@ impl<R: Rng> GPEngine<R> {
         }
         let valid: Vec<&&Score> = all_scores.iter().filter(|s| s.values.is_some()).collect();
         // Denominator is the VALID count: shock trees are often invalid.
-        let mut distinct: Vec<Vec<f64>> = Vec::new();
-        for s in &valid {
-            if let Some(values) = &s.values {
-                let key: Vec<f64> = values.iter().map(|v| py_round(*v, 4)).collect();
-                if !distinct.contains(&key) {
-                    distinct.push(key);
+        // A hash set instead of a linear scan; a NaN key is its own entry.
+        let mut distinct: std::collections::HashSet<&[u64]> = std::collections::HashSet::new();
+        let mut nan_keys = 0usize;
+        for ((_, sc), key) in scored.iter().zip(keys) {
+            if sc.values.is_none() {
+                continue;
+            }
+            match key {
+                Some(key) => {
+                    distinct.insert(key);
                 }
+                None => nan_keys += 1,
             }
         }
-        let diversity = distinct.len() as f64 / valid.len().max(1) as f64;
+        let diversity = (distinct.len() + nan_keys) as f64 / valid.len().max(1) as f64;
 
         // max by fitness: the FIRST maximum wins, like Python's max
         let mut best_score = all_scores[0];
