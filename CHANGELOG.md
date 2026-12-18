@@ -6,6 +6,7 @@ All notable changes to this project are documented here. Format based on
 ## Unreleased
 
 ### Added
+- A single number in the sequence field searches for a constant formula: the candidate must give that number at several n, so `n` does not match 5 while a constant does; with the pi chip, π solves at the first generation. The terms table repeats the target across the scored points.
 - A "Continue from the best saved result" checkbox: starting a sequence that already has saved history seeds the search with its best saved formula instead of starting from scratch.
 
 ### Changed
