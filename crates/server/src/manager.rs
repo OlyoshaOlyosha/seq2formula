@@ -263,6 +263,8 @@ pub struct RunRequest {
     pub ops: Option<Vec<String>>,
     /// User-provided reference formula.
     pub reference: Option<String>,
+    /// Continue from the best saved result for the same sequence.
+    pub resume: bool,
     /// Fixed seed; `None` = fresh random.
     pub seed: Option<u64>,
     /// Number of populations in the portfolio (sequence mode); `None` = the
@@ -290,6 +292,7 @@ impl Default for RunRequest {
             seed: None,
             portfolio: None,
             target: None,
+            resume: false,
         }
     }
 }
@@ -820,6 +823,30 @@ fn collect_features(node: &Node, ops: &mut Vec<BinOpKind>, funcs: &mut Vec<Unary
 
 /// # Errors
 /// Validation failures of the request.
+/// The best saved history formula for `terms`, parsed from its AST:
+/// solved first, then the smallest formula, then the newest.
+fn saved_best_node(history: &Value, terms: &[f64]) -> Option<Node> {
+    history
+        .as_array()?
+        .iter()
+        .filter(|h| {
+            h["sequence"].as_array().is_some_and(|s| {
+                s.len() == terms.len() && s.iter().zip(terms).all(|(v, t)| v.as_f64() == Some(*t))
+            })
+        })
+        .filter_map(|h| {
+            let node = Node::from_json(h.get("formula_ast")?).ok()?;
+            let rank = (
+                h["solved"].as_bool().unwrap_or(false),
+                std::cmp::Reverse(h["size"].as_u64().unwrap_or(u64::MAX)),
+                h["ts"].as_str().unwrap_or("").to_string(),
+            );
+            Some((rank, node))
+        })
+        .max_by(|a, b| a.0.cmp(&b.0))
+        .map(|(_, node)| node)
+}
+
 pub fn start(manager: &SharedManager, request: &RunRequest) -> Result<Value, ApiError> {
     stop(manager, "replaced", false);
     let mut grammar = validate_grammar(request.ops.as_deref())?;
@@ -929,7 +956,17 @@ pub fn start(manager: &SharedManager, request: &RunRequest) -> Result<Value, Api
                 shrink_parsimony: settings.shrink_parsimony,
                 ..GPConfig::default()
             };
-            AnyEngine::Gp(Portfolio::new(&terms, &cfg, portfolio))
+            let mut port = Portfolio::new(&terms, &cfg, portfolio);
+            if request.resume {
+                let history = manager.store.load("history.json", Value::Array(Vec::new()));
+                if let Some(node) = saved_best_node(&history, &terms) {
+                    for eng in &mut port.engines {
+                        eng.inject(node.clone());
+                    }
+                    summary["resumed"] = json!(true);
+                }
+            }
+            AnyEngine::Gp(port)
         }
         Mode::Neuro => {
             parsimony = request.parsimony.unwrap_or(0.001);
@@ -1600,6 +1637,19 @@ mod tests {
         assert_eq!(points.first().unwrap().0, 1);
         assert_eq!(points.last().unwrap(), &(250, 250.0));
         assert!(points.windows(2).all(|w| w[0].0 < w[1].0 && w[0].1 <= w[1].1));
+    }
+
+    #[test]
+    fn saved_best_node_prefers_solved_then_small_for_the_same_sequence() {
+        let history = json!([
+            {"sequence": [1, 2, 4, 8], "solved": false, "size": 1, "ts": "2026-12-03", "formula_ast": {"t": "v"}},
+            {"sequence": [1, 2, 4, 8], "solved": true, "size": 9, "ts": "2026-12-02", "formula_ast": {"t": "c", "v": 2.0}},
+            {"sequence": [1, 2, 4, 8], "solved": true, "size": 3, "ts": "2026-12-01", "formula_ast": {"t": "n"}},
+            {"sequence": [1, 2, 4], "solved": true, "size": 1, "ts": "2026-12-04", "formula_ast": {"t": "c", "v": 0.0}},
+        ]);
+        let node = saved_best_node(&history, &[1.0, 2.0, 4.0, 8.0]).unwrap();
+        assert_eq!(node.to_text(), "n");
+        assert!(saved_best_node(&history, &[3.0, 3.0]).is_none());
     }
 
     #[test]

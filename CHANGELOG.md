@@ -3,6 +3,14 @@
 All notable changes to this project are documented here. Format based on
 [Keep a Changelog](https://keepachangelog.com); versions follow semver.
 
+## Unreleased
+
+### Added
+- A "Continue from the best saved result" checkbox: starting a sequence that already has saved history seeds the search with its best saved formula instead of starting from scratch.
+
+### Fixed
+- The formula copy badge no longer claims "copied" when the clipboard refused the write; it reports the failure instead.
+
 ## v2.4.0 - 2026-12-17
 
 ### Added

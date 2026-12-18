@@ -8,6 +8,8 @@
  "\"{0}\" requires: ": "для «{0}» требуются: ",
  "(size {0})": "(размер {0})",
  "/s": "/с",
+ "Continue from the best saved result": "Продолжить с лучшего сохранённого результата",
+ "copy failed": "не удалось скопировать",
  "higher — shorter formulas, but slower convergence": "выше — короче формулы, но медленнее сходимость",
  "the share of mutated offspring": "доля потомков с мутацией",
  "the share of offspring from crossed pairs": "доля потомков от скрещивания пар",

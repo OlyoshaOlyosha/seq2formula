@@ -3156,7 +3156,8 @@ async function startRun(event) {
     try { terms = parseTerms($("seqInput").value); }
     catch (e) { alertErr(errText(e)); return; }
     const customRef = $("refInput").value.trim();
-    body = { terms, speed: Number($("speedRange").value), ops: [...state.ops], reference: customRef || null, seed };
+    body = { terms, speed: Number($("speedRange").value), ops: [...state.ops], reference: customRef || null, seed,
+             resume: $("resumeChk").checked };
   }
 
   // visual loading state to prevent double-clicks while API is in flight
@@ -3242,8 +3243,10 @@ async function setSpeed(gps) {
 async function copyBestFormula() {
   const text = state.lastFormulaText;
   if (!text) return;
+  let ok = false;
   try {
     await navigator.clipboard.writeText(text);
+    ok = true;
   } catch (e) {
     // Fallback for non-secure contexts (clipboard API unavailable)
     const ta = document.createElement("textarea");
@@ -3252,10 +3255,11 @@ async function copyBestFormula() {
     ta.style.opacity = "0";
     document.body.appendChild(ta);
     ta.select();
-    document.execCommand("copy");
+    ok = document.execCommand("copy");
     document.body.removeChild(ta);
   }
   const badge = $("copyBadge");
+  badge.textContent = ok ? i18n.t("copied") : i18n.t("copy failed");
   badge.hidden = false;
   clearTimeout(copyBestFormula.timer);
   copyBestFormula.timer = setTimeout(() => { badge.hidden = true; }, 1200);

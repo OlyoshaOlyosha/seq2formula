@@ -56,6 +56,9 @@ pub struct RunBody {
     pub portfolio: Option<usize>,
     /// Functional mode: a target formula to fit instead of a sequence.
     pub target: Option<String>,
+    /// Continue from the best saved result for the same sequence.
+    #[serde(default)]
+    pub resume: bool,
 }
 
 /// Body of `POST /api/control`.
@@ -184,6 +187,7 @@ pub async fn post_run(
         seed: b.seed,
         portfolio: b.portfolio,
         target: b.target,
+        resume: b.resume,
     };
     let snapshot = start(&manager, &request)?;
     manager.broadcast(&snapshot);
