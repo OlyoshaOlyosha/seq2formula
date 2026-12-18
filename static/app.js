@@ -292,44 +292,44 @@ function lineSeries(label, color, dash) {
 function makeCharts() {
   // Axis titles make the charts self-explanatory: without them "1 -> 400"
   // on the size histogram is meaningless to a reader.
-  const axisX = { ...axisOpts(), label: "generation", values: (u, vals) => vals.map((v) => String(Math.round(v))) };
+  const axisX = { ...axisOpts(), label: i18n.t("generation"), values: (u, vals) => vals.map((v) => String(Math.round(v))) };
   const common = { ...baseOpts(170, [
-      { label: "generation" },
+      { label: i18n.t("generation") },
       lineSeries("best", CHART_COLORS.accent),
       lineSeries("mean", CHART_COLORS.muted, [4, 4]),
-    ], true), scales: { x: { time: false } }, axes: [axisX, { ...axisOpts(3), label: "fitness" }] };
+    ], true), scales: { x: { time: false } }, axes: [axisX, { ...axisOpts(3), label: i18n.t("fitness") }] };
 
   state.charts.fitness = new uPlot({ ...common }, [[], [], []], $("chartFitness"));
 
   state.charts.error = new uPlot(
     { ...common,
       series: [
-        { label: "generation" },
+        { label: i18n.t("generation") },
         { ...lineSeries("best", CHART_COLORS.amber), width: 2 },
         lineSeries("mean", CHART_COLORS.muted, [4, 4]),
       ],
-      axes: [axisX, { ...axisOpts(3), label: "error", values: (u, vals) => vals.map((v) => fmtNum(v)) }] },
+      axes: [axisX, { ...axisOpts(3), label: i18n.t("error"), values: (u, vals) => vals.map((v) => fmtNum(v)) }] },
     [[], [], []], $("chartError"));
 
   state.charts.diversity = new uPlot(
     { ...baseOpts(140, [
-        { label: "generation" },
+        { label: i18n.t("generation") },
         { ...lineSeries("diversity", CHART_COLORS.teal), width: 1.5 },
       ], false),
       scales: { x: { time: false } },
-      axes: [axisX, { ...axisOpts(2), label: "unique share" }] },
+      axes: [axisX, { ...axisOpts(2), label: i18n.t("unique share") }] },
     [[], []], $("chartDiversity"));
 
   const barsPath = window.uPlot && uPlot.paths && uPlot.paths.bars
     ? uPlot.paths.bars({ align: 1, size: [1, 100] }) : undefined;
   state.charts.sizes = new uPlot(
     { ...baseOpts(140, [
-        { label: "size" },
-        { label: "trees", stroke: CHART_COLORS.accent, width: 2,
+        { label: i18n.t("size") },
+        { label: i18n.t("trees"), stroke: CHART_COLORS.accent, width: 2,
           points: { show: false }, paths: barsPath, fill: "rgba(139,147,248,0.18)" },
       ], false),
       scales: { x: { time: false } },
-      axes: [{ ...axisX, label: "formula size" }, { ...axisOpts(), label: "formula count" }] },
+      axes: [{ ...axisX, label: i18n.t("formula size") }, { ...axisOpts(), label: i18n.t("formula count") }] },
     [[], []], $("chartSizes"));
 
   // hero mini-chart: the formula (line) against the target sequence (dots)
@@ -337,10 +337,10 @@ function makeCharts() {
     ? uPlot.paths.points({ size }) : undefined;
   state.charts.hero = new uPlot(
     { ...baseOpts(110, [
-        { label: "n" },
-        { label: "target", stroke: CHART_COLORS.faint, width: 0, paths: dots(5),
+        { label: i18n.t("n") },
+        { label: i18n.t("target"), stroke: CHART_COLORS.faint, width: 0, paths: dots(5),
           points: { show: true } },
-        { label: "formula", stroke: CHART_COLORS.accent, width: 2,
+        { label: i18n.t("formula"), stroke: CHART_COLORS.accent, width: 2,
           points: { show: true, size: 3 } },
       ], false),
       scales: { x: { time: false } },
@@ -352,11 +352,11 @@ function makeCharts() {
   state.charts.curveError = new uPlot(
     { ...common,
       series: [
-        { label: "generation" },
+        { label: i18n.t("generation") },
         { ...lineSeries("best", CHART_COLORS.amber), width: 2 },
         lineSeries("mean", CHART_COLORS.muted, [4, 4]),
       ],
-      axes: [axisX, { ...axisOpts(3), label: "error",
+      axes: [axisX, { ...axisOpts(3), label: i18n.t("error"),
                       values: (u, vals) => vals.map((v) => fmtNum(v)) }] },
     [[], [], []], $("chartCurveError"));
 
@@ -366,21 +366,21 @@ function makeCharts() {
 
   state.charts.curveDiversity = new uPlot(
     { ...baseOpts(140, [
-        { label: "generation" },
+        { label: i18n.t("generation") },
         { ...lineSeries("diversity", CHART_COLORS.teal), width: 1.5 },
       ], false),
       scales: { x: { time: false } },
-      axes: [axisX, { ...axisOpts(2), label: "unique share" }] },
+      axes: [axisX, { ...axisOpts(2), label: i18n.t("unique share") }] },
     [[], []], $("chartCurveDiversity"));
 
   state.charts.curveSizes = new uPlot(
     { ...baseOpts(140, [
-        { label: "size" },
-        { label: "pairs", stroke: CHART_COLORS.accent, width: 2,
+        { label: i18n.t("size") },
+        { label: i18n.t("pairs"), stroke: CHART_COLORS.accent, width: 2,
           points: { show: false }, paths: barsPath, fill: "rgba(139,147,248,0.18)" },
       ], false),
       scales: { x: { time: false } },
-      axes: [{ ...axisX, label: "pair size" }, { ...axisOpts(), label: "pair count" }] },
+      axes: [{ ...axisX, label: i18n.t("pair size") }, { ...axisOpts(), label: i18n.t("pair count") }] },
     [[], []], $("chartCurveSizes"));
 
   resizeCharts();
@@ -697,12 +697,12 @@ function showPlotPopover(evt, sequence, values, progress, lineage) {
   if (!state.charts.popover) {
     state.charts.popover = new uPlot(
       { ...baseOpts(150, [
-          { label: "n" },
-          { label: "target", stroke: CHART_COLORS.faint, width: 0,
+          { label: i18n.t("n") },
+          { label: i18n.t("target"), stroke: CHART_COLORS.faint, width: 0,
             paths: window.uPlot && uPlot.paths && uPlot.paths.points
               ? uPlot.paths.points({ size: 4 }) : undefined,
             points: { show: true } },
-          { label: "formula", stroke: CHART_COLORS.accent, width: 2,
+          { label: i18n.t("formula"), stroke: CHART_COLORS.accent, width: 2,
             points: { show: true, size: 3 } },
         ], false),
         scales: { x: { time: false } },
@@ -721,8 +721,8 @@ function showPlotPopover(evt, sequence, values, progress, lineage) {
       progBox.append(caption, chart);
       state.charts.popoverProgress = new uPlot(
         { ...baseOpts(110, [
-            { label: "generation" },
-            { label: "best fitness", stroke: CHART_COLORS.accent, width: 2 },
+            { label: i18n.t("generation") },
+            { label: i18n.t("best fitness"), stroke: CHART_COLORS.accent, width: 2 },
           ], false),
           scales: { x: { time: false } },
           axes: [{ ...axisOpts(), values: (u, vals) => vals.map((v) => String(Math.round(v))) },
@@ -928,11 +928,11 @@ function renderTerms(best) {
   addCell(head, "th", "n");
   seq.forEach((_, i) => addCell(head, "th", String(i + 1)));
 
-  buildTermsRow($("termsTarget"), "expected", seq.map(fmtNum));
+  buildTermsRow($("termsTarget"), "Target:", seq.map(fmtNum));
   const got = best.values === null
     ? seq.map(() => "—")
     : best.values.map(fmtNum);
-  buildTermsRow($("termsGot"), "got", got);
+  buildTermsRow($("termsGot"), "Result:", got);
   const errRow = [];
   if (best.errors === null) {
     seq.forEach(() => errRow.push("—"));
@@ -940,7 +940,7 @@ function renderTerms(best) {
     best.errors.forEach((e) => errRow.push(e < 1e-9 ? "0" : fmtPercent(e)));
   }
   const errCells = [];
-  buildTermsRow($("termsErr"), "diff", errRow, errCells);
+  buildTermsRow($("termsErr"), "Error:", errRow, errCells);
   if (best.errors !== null) {
     best.errors.forEach((e, i) => {
       if (e < 1e-9) errCells[i].classList.add("ok");
@@ -959,7 +959,7 @@ function addCell(row, tag, text, cls) {
 
 function buildTermsRow(row, label, cells, collect) {
   row.innerHTML = "";
-  addCell(row, "td", label);
+  addCell(row, "td", i18n.t(label));
   cells.forEach((c) => {
     const cell = addCell(row, "td", c, "num");
     if (collect) collect.push(cell);

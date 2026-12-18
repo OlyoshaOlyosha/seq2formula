@@ -8,6 +8,9 @@ All notable changes to this project are documented here. Format based on
 ### Added
 - A "Continue from the best saved result" checkbox: starting a sequence that already has saved history seeds the search with its best saved formula instead of starting from scratch.
 
+### Changed
+- The terms table reads Target / Result / Error, and every chart label and legend goes through the interface language instead of staying English.
+
 ### Fixed
 - The formula copy badge no longer claims "copied" when the clipboard refused the write; it reports the failure instead.
 
