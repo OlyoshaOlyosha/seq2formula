@@ -292,6 +292,16 @@ pub struct GPEngine<R: Rng> {
     stagnation_run: u64,
     /// keyed by the rounded values produced
     pub curiosities: Vec<(Vec<f64>, Best, u64)>,
+    /// Phase timings of the last step in milliseconds: score, stats,
+    /// share, sort, post, breed. A measurement aid for the examples; not
+    /// part of the streamed payload.
+    pub timings: Vec<(&'static str, f64)>,
+}
+
+/// Record one phase's duration and restart the clock.
+fn mark(timings: &mut Vec<(&'static str, f64)>, name: &'static str, since: &mut Instant) {
+    timings.push((name, since.elapsed().as_secs_f64() * 1000.0));
+    *since = Instant::now();
 }
 
 impl GPEngine<StdRng> {
@@ -365,6 +375,7 @@ impl<R: Rng> GPEngine<R> {
             shock_remaining: 0,
             stagnation_run: 0,
             curiosities: Vec::new(),
+            timings: Vec::new(),
         }
     }
 
@@ -381,6 +392,8 @@ impl<R: Rng> GPEngine<R> {
     /// Run one generation and return its streamed result.
     pub fn step(&mut self) -> GenerationResult {
         let started = Instant::now();
+        let mut phase = started;
+        self.timings.clear();
         let parsimony = if self.solved { self.cfg.shrink_parsimony } else { self.cfg.parsimony };
         let seq = &self.seq;
         let ops = &self.ops;
@@ -401,6 +414,7 @@ impl<R: Rng> GPEngine<R> {
                 (simplified, score)
             })
             .collect();
+        mark(&mut self.timings, "score", &mut phase);
 
         // Stats come from the raw scores: the winner-take-all override
         // below would plunge the dashboard's mean fitness to -1.
@@ -435,6 +449,7 @@ impl<R: Rng> GPEngine<R> {
             self.best_lineage = Some(Arc::clone(&self.lin_pop[true_best_idx]));
             self.best_ever = Some(Best { node: true_best_node, score: true_best_score });
         }
+        mark(&mut self.timings, "stats", &mut phase);
 
         // Fitness sharing: penalize clones after determining new_best.
         if !self.solved {
@@ -473,6 +488,8 @@ impl<R: Rng> GPEngine<R> {
             }
         }
 
+        mark(&mut self.timings, "share", &mut phase);
+
         // Sort exactly once, after all fitness modifications (stable, like
         // Python's sorted()). Genealogy travels with the score, so one
         // stable sort orders both.
@@ -487,6 +504,7 @@ impl<R: Rng> GPEngine<R> {
         let lin_sorted: Vec<Arc<Lineage>> = paired.iter().map(|(_, _, l)| Arc::clone(l)).collect();
         let scored: Vec<(Node, Score)> = paired.into_iter().map(|(n, s, _)| (n, s)).collect();
         self.exact_pool = scored.iter().filter(|(_, sc)| sc.exact).cloned().collect();
+        mark(&mut self.timings, "sort", &mut phase);
 
         // Adaptive rates: while no new best appears, push mutation up and
         // crossover down (exploration); a new best resets to the base rates.
@@ -593,7 +611,9 @@ impl<R: Rng> GPEngine<R> {
             population: self.cfg.population,
             lineage: self.best_lineage.as_ref().map_or(Value::Null, |l| l.to_json()),
         };
+        mark(&mut self.timings, "post", &mut phase);
         let (population, lin_pop) = self.breed(&scored, &lin_sorted);
+        mark(&mut self.timings, "breed", &mut phase);
         self.population = population;
         self.lin_pop = lin_pop;
         self.generation += 1;

@@ -70,6 +70,8 @@ struct Row {
     gens: Vec<f64>,
     solved: usize,
     gens_per_s: f64,
+    /// Accumulated milliseconds per phase over every step and seed.
+    phases: Vec<(&'static str, f64)>,
 }
 
 fn run(p: &Value) -> Row {
@@ -78,6 +80,7 @@ fn run(p: &Value) -> Row {
     let mut errs = vec![Vec::new(); CHECKPOINTS.len()];
     let mut gens = vec![Vec::new(); THRESHOLDS.len()];
     let mut solved = 0;
+    let mut phases: Vec<(&'static str, f64)> = Vec::new();
     let mut total_gen = 0.0;
     let mut total_s = 0.0;
     for seed in 1..=SEEDS {
@@ -95,6 +98,12 @@ fn run(p: &Value) -> Row {
         let started = Instant::now();
         while !eng.done() {
             eng.step();
+            for (name, ms) in &eng.timings {
+                match phases.iter_mut().find(|(n, _)| n == name) {
+                    Some((_, total)) => *total += ms,
+                    None => phases.push((name, *ms)),
+                }
+            }
             let generation = eng.generation;
             let err = eng.best_ever.as_ref().map_or(f64::INFINITY, |b| b.score.error);
             for (i, cp) in CHECKPOINTS.iter().enumerate() {
@@ -133,6 +142,7 @@ fn run(p: &Value) -> Row {
         gens: gens.into_iter().map(|g| if g.is_empty() { f64::NAN } else { median(g) }).collect(),
         solved,
         gens_per_s: total_gen / total_s,
+        phases,
     }
 }
 
@@ -162,6 +172,13 @@ fn main() {
         }
         let _ = write!(line, "  {}/{}     {:.0}", row.solved, SEEDS, row.gens_per_s);
         println!("{line}");
+        // Where one generation goes, as a share of the measured phases.
+        let total: f64 = row.phases.iter().map(|(_, ms)| ms).sum();
+        let mut prof = String::from("  profile:");
+        for (name, ms) in &row.phases {
+            let _ = write!(prof, " {name} {:.0}%", ms / total * 100.0);
+        }
+        println!("{prof}");
     }
     println!("total: {:.1}s", start.elapsed().as_secs_f64());
 }
