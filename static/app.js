@@ -895,32 +895,54 @@ function updateRaceLog(msg) {
 function renderTerms(best) {
   const seq = state.puzzleTerms;
   if (!seq) return;
-  // A single-number run keeps one term but scores at several n: the table
-  // widens to the scored points and repeats the constant target.
-  const width = Math.max(seq.length, best.values === null ? 0 : best.values.length);
-  const targetVals = seq.length === 1 && width > 1 ? Array(width).fill(seq[0]) : seq;
+  // A single-number run keeps one term but scores at several n: one column
+  // (value and worst error over n = 1..k) with the per-point details in a
+  // tooltip, instead of one column per scored point.
+  const single = seq.length === 1;
+  const scored = best.values === null ? 1 : Math.max(1, best.values.length);
+  const width = single ? 1 : Math.max(seq.length, best.values === null ? 0 : best.values.length);
   const head = $("termsHead");
   head.innerHTML = "";
   addCell(head, "th", "n");
-  for (let i = 1; i <= width; i++) addCell(head, "th", String(i));
+  if (single) {
+    addCell(head, "th", scored > 1 ? `1–${scored}` : "1");
+  } else {
+    for (let i = 1; i <= width; i++) addCell(head, "th", String(i));
+  }
 
-  buildTermsRow($("termsTarget"), "Target:", targetVals.map(fmtNum));
+  buildTermsRow($("termsTarget"), "Target:", seq.map(fmtNum));
   const got = best.values === null
-    ? targetVals.map(() => "—")
-    : best.values.map(fmtNum);
-  buildTermsRow($("termsGot"), "Result:", got);
+    ? ["—"]
+    : (single ? [fmtNum(best.values[0])] : best.values.map(fmtNum));
+  const gotCells = [];
+  buildTermsRow($("termsGot"), "Result:", got, gotCells);
+  if (single && best.values !== null && best.values.length > 1) {
+    gotCells[0].title = best.values.map((v, i) => `n=${i + 1}: ${fmtNum(v)}`).join("\n");
+  }
   const errRow = [];
+  let worst = null;
   if (best.errors === null) {
-    targetVals.forEach(() => errRow.push("—"));
+    for (let i = 0; i < (single ? 1 : seq.length); i++) errRow.push("—");
+  } else if (single) {
+    worst = Math.max(...best.errors);
+    errRow.push(worst < 1e-9 ? "0" : fmtPercent(worst));
   } else {
     best.errors.forEach((e) => errRow.push(e < 1e-9 ? "0" : fmtPercent(e)));
   }
   const errCells = [];
   buildTermsRow($("termsErr"), "Error:", errRow, errCells);
   if (best.errors !== null) {
-    best.errors.forEach((e, i) => {
-      if (e < 1e-9) errCells[i].classList.add("ok");
-    });
+    if (single) {
+      if (best.errors.length > 1) {
+        errCells[0].title =
+          best.errors.map((e, i) => `n=${i + 1}: ${e < 1e-9 ? "0" : fmtPercent(e)}`).join("\n");
+      }
+      if (worst !== null && worst < 1e-9) errCells[0].classList.add("ok");
+    } else {
+      best.errors.forEach((e, i) => {
+        if (e < 1e-9) errCells[i].classList.add("ok");
+      });
+    }
   }
   $("termsEmpty").hidden = best.errors !== null;
 }
