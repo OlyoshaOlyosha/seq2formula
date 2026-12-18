@@ -58,9 +58,20 @@ pub struct FnTarget {
     pub ys: Vec<f64>,
 }
 
+/// Parent selection scheme.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Selection {
+    /// Fitness tournament (the classic).
+    #[default]
+    Tournament,
+    /// Lexicase: filter the pool on one randomly ordered test case at a
+    /// time, keeping the best (or within epsilon of the best).
+    Lexicase,
+}
+
 /// Engine configuration (mirrors Python's `GPConfig`).
-#[derive(Debug, Clone)]
 #[allow(clippy::struct_excessive_bools)] // independent feature switches
+#[derive(Debug, Clone)]
 pub struct GPConfig {
     pub population: usize,
     pub max_depth: usize,
@@ -71,6 +82,13 @@ pub struct GPConfig {
     pub parsimony: f64,
     pub max_generations: u64,
     pub seed: Option<u64>,
+    /// Parent selection: tournament (classic) or lexicase.
+    pub selection: Selection,
+    /// Epsilon-lexicase tolerance, in per-term error units; 0 = plain
+    /// lexicase.
+    pub epsilon: f64,
+    /// Portfolio migration period in generations; 0 = no migration.
+    pub migration_interval: u64,
     /// `None` = all `BINARY_OPS`.
     pub allowed_ops: Option<Vec<crate::nodes::BinOpKind>>,
     /// `None` = all functions; `Some(vec![])` = functions disabled.
@@ -111,6 +129,9 @@ impl Default for GPConfig {
             parsimony: 0.003,
             max_generations: 10_000,
             seed: None,
+            selection: Selection::Tournament,
+            epsilon: 0.0,
+            migration_interval: 0,
             allowed_ops: None,
             allowed_funcs: Some(Vec::new()),
             allowed_consts: Some(Vec::new()),
@@ -634,6 +655,22 @@ impl<R: Rng> GPEngine<R> {
 
     // -- breeding -------------------------------------------------------
 
+    /// Replace the tail of the population (the youngest offspring) with
+    /// `node`; used by portfolio migration to plant another island's best.
+    pub fn inject(&mut self, node: Node) {
+        let Some(i) = self.population.len().checked_sub(1) else {
+            return;
+        };
+        let lineage = Arc::new(Lineage {
+            generation: self.generation,
+            text: node.to_text(),
+            ast: node.clone(),
+            parents: Vec::new(),
+        });
+        self.population[i] = node;
+        self.lin_pop[i] = lineage;
+    }
+
     /// Re-target the search at a changed grammar (the page's chips changed
     /// on Continue): repair every tree to the new operator set and drop
     /// the cached elites, which may hold tokens that are now disabled.
@@ -835,6 +872,10 @@ impl<R: Rng> GPEngine<R> {
         scored: &[(Node, Score)],
         lin: &[Arc<Lineage>],
     ) -> (Node, Arc<Lineage>) {
+        if self.cfg.selection == Selection::Lexicase && !(self.solved && self.exact_pool.len() >= 2)
+        {
+            return self.lexicase(scored, lin);
+        }
         // During shrink breed only within the exact pool: with two elites in
         // 500 trees a blind tournament never picks them.
         let exact =
@@ -885,6 +926,49 @@ impl<R: Rng> GPEngine<R> {
     }
 
     // -- statistics -----------------------------------------------------
+
+    /// Lexicase selection: shuffle the test cases, then keep only the
+    /// candidates with the best (or within `epsilon` of the best) error on
+    /// one case at a time; a random survivor becomes the parent. A
+    /// specialist on a single term survives instead of being averaged away.
+    fn lexicase(&mut self, scored: &[(Node, Score)], lin: &[Arc<Lineage>]) -> (Node, Arc<Lineage>) {
+        if scored.is_empty() {
+            return (
+                Node::Var,
+                Arc::new(Lineage {
+                    generation: self.generation,
+                    text: Node::Var.to_text(),
+                    ast: Node::Var,
+                    parents: Vec::new(),
+                }),
+            );
+        }
+        let cases = self.seq.len().max(1);
+        let mut order: Vec<usize> = (0..cases).collect();
+        for i in (1..order.len()).rev() {
+            let j = self.rng.randbelow(i + 1);
+            order.swap(i, j);
+        }
+        let mut pool: Vec<usize> = (0..scored.len()).collect();
+        for case in order {
+            if pool.len() <= 1 {
+                break;
+            }
+            let err = |i: usize| {
+                scored[i]
+                    .1
+                    .errors
+                    .as_ref()
+                    .and_then(|e| e.get(case).copied())
+                    .unwrap_or(f64::INFINITY)
+            };
+            let min = pool.iter().map(|&i| err(i)).fold(f64::INFINITY, f64::min);
+            let bar = min + self.cfg.epsilon;
+            pool.retain(|&i| err(i) <= bar);
+        }
+        let idx = pool[self.rng.randbelow(pool.len())];
+        (scored[idx].0.clone(), Arc::clone(&lin[idx]))
+    }
 
     fn stats(scored: &[(Node, Score)], keys: &[Option<Vec<u64>>]) -> Value {
         let all_scores: Vec<&Score> = scored.iter().map(|(_, s)| s).collect();
@@ -1059,6 +1143,17 @@ impl<R: Rng> Portfolio<R> {
             }
         }
         self.winner = winner;
+        let interval = self.engines[0].cfg.migration_interval;
+        if interval > 0 && self.engines.len() > 1 && self.engines[0].generation % interval == 0 {
+            let best: Vec<Option<Node>> =
+                self.engines.iter().map(|e| e.best_ever.as_ref().map(|b| b.node.clone())).collect();
+            let k = self.engines.len();
+            for (i, node) in best.into_iter().enumerate() {
+                if let Some(node) = node {
+                    self.engines[(i + 1) % k].inject(node);
+                }
+            }
+        }
         results.swap_remove(winner)
     }
 
@@ -1146,6 +1241,82 @@ mod tests {
         assert!(
             eng.population.iter().all(|n| !uses(n, BinOpKind::Mod) && !uses(n, BinOpKind::Pow))
         );
+    }
+
+    fn synthetic(errs: Vec<f64>, fitness: f64, node: Node) -> (Node, Score) {
+        let error = errs.iter().sum::<f64>() / errs.len() as f64;
+        (
+            node,
+            Score {
+                fitness,
+                error,
+                exact: false,
+                values: Some(vec![0.0; errs.len()]),
+                errors: Some(errs),
+                size: 1,
+            },
+        )
+    }
+
+    #[test]
+    fn lexicase_keeps_a_specialist_alive() {
+        // The first candidate has the best mean error, the second is a
+        // specialist on the second term: lexicase picks the specialist
+        // whenever that term is filtered first, a mean-based tournament
+        // almost never does.
+        let cfg = GPConfig {
+            population: 3,
+            seed: Some(5),
+            selection: Selection::Lexicase,
+            ..GPConfig::default()
+        };
+        let mut eng = GPEngine::new(vec![1.0, 2.0], cfg);
+        let scored = vec![
+            synthetic(vec![0.001, 5.0], 10.0, Node::Var),
+            synthetic(
+                vec![0.002, 0.001],
+                5.0,
+                Node::binop(BinOpKind::Add, Node::Var, Node::Const(1.0)),
+            ),
+            synthetic(vec![9.0, 9.0], 1.0, Node::Const(9.0)),
+        ];
+        let lin: Vec<Arc<Lineage>> = scored
+            .iter()
+            .map(|(n, _)| {
+                Arc::new(Lineage {
+                    generation: 0,
+                    text: n.to_text(),
+                    ast: n.clone(),
+                    parents: Vec::new(),
+                })
+            })
+            .collect();
+        let specialist = scored[1].0.to_text();
+        let mut picked = 0;
+        for _ in 0..100 {
+            if eng.lexicase(&scored, &lin).0.to_text() == specialist {
+                picked += 1;
+            }
+        }
+        assert!(picked > 0, "a term specialist should be selectable");
+    }
+
+    #[test]
+    fn portfolio_migration_plants_the_best() {
+        let cfg = GPConfig {
+            population: 30,
+            seed: Some(2),
+            migration_interval: 1,
+            ..GPConfig::default()
+        };
+        let mut port = Portfolio::new(&[1.0, 2.0, 4.0, 8.0, 16.0], &cfg, 3);
+        port.step();
+        let donors: Vec<String> =
+            port.engines.iter().map(|e| e.best_ever.as_ref().unwrap().node.to_text()).collect();
+        for (i, donor) in donors.iter().enumerate() {
+            let to = (i + 1) % 3;
+            assert_eq!(port.engines[to].population.last().unwrap().to_text(), *donor);
+        }
     }
 
     #[test]
