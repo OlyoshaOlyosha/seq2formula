@@ -65,6 +65,12 @@ fn gp_solved(p: &Value, expr_base: bool) -> usize {
                 recurrence: recur,
                 expr_base,
                 binet: std::env::var("CONJ").is_ok_and(|v| v == "1"),
+                selection: if std::env::var("SELECTION").is_ok_and(|v| v == "lexicase") {
+                    engine::Selection::Lexicase
+                } else {
+                    engine::Selection::Tournament
+                },
+                epsilon: std::env::var("EPSILON").ok().and_then(|v| v.parse().ok()).unwrap_or(0.0),
                 adaptive_rates: std::env::var("ADAPTIVE").is_ok_and(|v| v == "1"),
                 ..GPConfig::default()
             };

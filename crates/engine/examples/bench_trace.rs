@@ -8,7 +8,7 @@
 // A measurement script: panicking on missing input is fine.
 #![allow(clippy::expect_used, clippy::unwrap_used)]
 
-use engine::{BinOpKind, GPConfig, GPEngine, UnaryFn};
+use engine::{BinOpKind, GPConfig, Portfolio, Selection, UnaryFn};
 use serde_json::Value;
 use std::fmt::Write as _;
 use std::time::Instant;
@@ -55,6 +55,10 @@ fn terms(p: &Value) -> Vec<f64> {
     p["terms"].as_array().unwrap().iter().filter_map(Value::as_f64).collect()
 }
 
+fn env_f64(name: &str) -> Option<f64> {
+    std::env::var(name).ok().and_then(|v| v.parse().ok())
+}
+
 fn median(mut xs: Vec<f64>) -> f64 {
     xs.sort_by(f64::total_cmp);
     if xs.is_empty() {
@@ -91,9 +95,20 @@ fn run(p: &Value) -> Row {
             allowed_funcs: Some(funcs.clone()),
             allowed_consts: Some(consts.clone()),
             recurrence: recur,
+            selection: if std::env::var("SELECTION").is_ok_and(|v| v == "lexicase") {
+                Selection::Lexicase
+            } else {
+                Selection::Tournament
+            },
+            epsilon: env_f64("EPSILON").unwrap_or(0.0),
+            migration_interval: env_f64("MIGRATION").unwrap_or(0.0) as u64,
             ..GPConfig::default()
         };
-        let mut eng = GPEngine::new(t.clone(), cfg);
+        let mut eng = Portfolio::new(
+            &t,
+            &cfg,
+            std::env::var("K").ok().and_then(|v| v.parse().ok()).unwrap_or(1),
+        );
         let mut reached = vec![None; THRESHOLDS.len()];
         let started = Instant::now();
         while !eng.done() {
@@ -149,7 +164,14 @@ fn run(p: &Value) -> Row {
 fn main() {
     let all = puzzles();
     let start = Instant::now();
-    println!("trace: {SEEDS} seeds, max {MAX_GEN} generations; medians over seeds");
+    println!(
+        "trace: {SEEDS} seeds, max {MAX_GEN} generations; medians over seeds; selection={} \
+         epsilon={} k={} migration={}",
+        std::env::var("SELECTION").unwrap_or_else(|_| "tournament".into()),
+        env_f64("EPSILON").unwrap_or(0.0),
+        std::env::var("K").unwrap_or_else(|_| "1".into()),
+        std::env::var("MIGRATION").unwrap_or_else(|_| "0".into()),
+    );
     let mut head = format!("{:<16}", "puzzle");
     for cp in CHECKPOINTS {
         let _ = write!(head, "  err@{cp:<6}");
