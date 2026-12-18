@@ -41,9 +41,12 @@ fn temp_dir(tag: &str) -> std::path::PathBuf {
 async fn invalid_terms_are_rejected() {
     let dir = temp_dir("terms");
     let app = app(&dir);
-    let (status, body) = post(&app, "/api/run", r#"{"terms":[1]}"#).await;
+    // One number is a valid run: it searches a constant formula.
+    let (status, _) = post(&app, "/api/run", r#"{"terms":[1]}"#).await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, body) = post(&app, "/api/run", r#"{"terms":[10000000000]}"#).await;
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
-    assert!(body.contains("sequence length must be"), "{body}");
+    assert!(body.contains("terms must be finite numbers within 1e9"), "{body}");
     let (status, _) = post(&app, "/api/run", r#"{"terms":[1,2,"x"]}"#).await;
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
     let (status, _) = post(&app, "/api/run", r"{}").await;

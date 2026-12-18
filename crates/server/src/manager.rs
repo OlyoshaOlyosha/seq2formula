@@ -859,6 +859,26 @@ pub fn start(manager: &SharedManager, request: &RunRequest) -> Result<Value, Api
         functional = Some(sampled);
         target = Some(info);
     }
+    // One plain number searches for a constant formula: the functional path
+    // with a constant target, while the display keeps the single value.
+    let mut number = None;
+    if functional.is_none() && request.puzzle_id.is_none() {
+        if let Some([value]) = request.terms.as_deref() {
+            if !value.is_finite() || value.abs() > limits::TERM_ABS_LIMIT {
+                return Err(ApiError::unprocessable("terms must be finite numbers within 1e9"));
+            }
+            let (sampled, info) = resolve_target(
+                // shortest round-trip form: `{:g}` would cut the number to
+                // 6 significant digits and change the target
+                &value.to_string(),
+                &mut grammar.ops,
+                &mut grammar.funcs,
+            )?;
+            functional = Some(sampled);
+            target = Some(info);
+            number = Some(vec![*value]);
+        }
+    }
     let (ops, funcs, consts) = (&grammar.ops, &grammar.funcs, &grammar.consts);
     let settings = manager.settings();
     let seed = request.seed.unwrap_or_else(|| {
@@ -923,7 +943,9 @@ pub fn start(manager: &SharedManager, request: &RunRequest) -> Result<Value, Api
         }
         Mode::Sequence => {
             parsimony = request.parsimony.unwrap_or(settings.parsimony);
-            let (t, p) = if let Some(sampled) = &functional {
+            let (t, p) = if let Some(n) = &number {
+                (n.clone(), None)
+            } else if let Some(sampled) = &functional {
                 (sampled.ys.clone(), None)
             } else {
                 resolve_terms(
@@ -1637,6 +1659,24 @@ mod tests {
         assert_eq!(points.first().unwrap().0, 1);
         assert_eq!(points.last().unwrap(), &(250, 250.0));
         assert!(points.windows(2).all(|w| w[0].0 < w[1].0 && w[0].1 <= w[1].1));
+    }
+
+    #[tokio::test]
+    async fn one_number_searches_a_constant_target() {
+        let root = std::env::temp_dir();
+        let m = std::sync::Arc::new(RunManager::new(Store::new(root.clone()), root));
+        let request = RunRequest {
+            terms: Some(vec![std::f64::consts::PI]),
+            seed: Some(1),
+            ..RunRequest::default()
+        };
+        let snap = start(&m, &request).unwrap();
+        assert_eq!(snap["sequence"], json!([std::f64::consts::PI]));
+        // The target note is only set on the functional path, and it keeps
+        // every digit of the number (not the 6 of {:g}).
+        assert_eq!(snap["target"]["text"], json!("3.141592653589793"));
+        assert_eq!(snap["mode"], json!("sequence"));
+        stop(&m, "replaced", false);
     }
 
     #[test]
