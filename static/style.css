@@ -652,7 +652,7 @@ input[type="range"] {
 .hero-formula {
   min-height: 56px;
   /* display: flex removed so KaTeX displayMode can layout fractions vertically */
-  overflow-x: auto;
+  overflow: hidden;
   padding: 6px 0;
   cursor: pointer;
   border-radius: 4px;

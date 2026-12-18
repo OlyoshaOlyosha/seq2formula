@@ -213,6 +213,29 @@ function renderKatex(el, latex, displayMode) {
   }
 }
 
+/* The hero formula shrinks to fit its box instead of scrolling: a wide
+   formula gets a smaller KaTeX font (down to 1em), a short one the full
+   CSS size. Called after every render and on resize. */
+function fitHeroFormula() {
+  const el = $("bestFormula");
+  const katex = el.querySelector(".katex");
+  if (!katex) return;
+  katex.style.fontSize = "";
+  const avail = el.clientWidth;
+  if (!avail) return;
+  const base = parseFloat(getComputedStyle(katex).fontSize);
+  const width = katex.getBoundingClientRect().width;
+  if (width > avail) {
+    const min = 16; // 1em
+    katex.style.fontSize = `${Math.max(min, Math.floor(base * avail / width * 0.97))}px`;
+  }
+}
+
+function renderHeroFormula(latex) {
+  renderKatex($("bestFormula"), latex, true);
+  fitHeroFormula();
+}
+
 /* Curve mode: the grammar's variable "n" plays the role of the parameter;
    relabel it to t in the rendered LaTeX. Word boundaries only — \sin, \ln
    and friends must survive untouched. */
@@ -358,6 +381,7 @@ function makeCharts() {
 }
 
 function resizeCharts() {
+  fitHeroFormula();
   const boxes = [
     ["fitness", "chartFitness"], ["error", "chartError"],
     ["diversity", "chartDiversity"], ["sizes", "chartSizes"],
@@ -523,7 +547,7 @@ function applyGen(msg) {
   // hero formula: re-render only when the text changes
   if (msg.best.text !== state.lastFormulaText) {
     state.lastFormulaText = msg.best.text;
-    renderKatex($("bestFormula"), astToLatex(msg.best.ast), true);
+    renderHeroFormula(astToLatex(msg.best.ast));
     // remember each distinct champion for the evolution playback
     state.champions.push({
       gen: msg.gen + 1, text: msg.best.text, ast: msg.best.ast,
@@ -602,7 +626,7 @@ function stopEvolutionPlayback(silent) {
 function restoreFinalChampion() {
   const last = state.champions[state.champions.length - 1];
   if (!last) return;
-  renderKatex($("bestFormula"), astToLatex(last.ast), true);
+  renderHeroFormula(astToLatex(last.ast));
   updateHeroChart(last.values);
   $("heroLabel").textContent = i18n.t("Best formula");
 }
@@ -620,7 +644,7 @@ function playEvolution() {
   const step = () => {
     if (!state.evoPlaying) return;
     const ch = champs[i];
-    renderKatex($("bestFormula"), astToLatex(ch.ast), true);
+    renderHeroFormula(astToLatex(ch.ast));
     updateHeroChart(ch.values);
     $("heroLabel").textContent =
       i18n.t("Evolution {0}/{1} · gen. {2}", i + 1, champs.length, ch.gen)
@@ -943,7 +967,7 @@ function applySolved(msg) {
     cls: "log-solved",
   });
   if (msg.formula) {
-    renderKatex($("bestFormula"), astToLatex(msg.formula), true);
+    renderHeroFormula(astToLatex(msg.formula));
   }
   if (msg.formula_text) state.lastFormulaText = msg.formula_text;
   const parts = [msg.generations === 1
@@ -2024,7 +2048,7 @@ async function loadPuzzles() {
   if (countHint) {
     const levels = new Set(PUZZLE_CACHE.map((p) => p.tier)).size;
     countHint.textContent =
-      i18n.t("{0} sequences, {1} difficulty levels", PUZZLE_CACHE.length, levels);
+      i18n.t("{0} sequences, {1} tiers", PUZZLE_CACHE.length, levels);
   }
   const select = $("puzzleSelect");
   const menu = $("puzzleSelectMenu");
