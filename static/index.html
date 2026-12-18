@@ -577,57 +577,55 @@
           <label class="field">
             <span class="field-label">Population</span>
             <input class="input" type="number" id="setPopulation" min="20" max="2000" step="1">
-            <span class="field-hint">20–2000 formulas per generation</span>
           </label>
           <label class="field">
             <span class="field-label">Populations</span>
             <input class="input" type="number" id="setPortfolio" min="1" max="16" step="1">
-            <span class="field-hint">1–16; independent populations evolved together, the best wins</span>
+            <span class="field-hint">independent populations evolved together, the best wins</span>
           </label>
           <label class="field">
             <span class="field-label">Max generations</span>
             <input class="input" type="number" id="setMaxGenerations" min="10" max="100000" step="1">
-            <span class="field-hint">10–100000; an unsolved run ends exactly at this number</span>
+            <span class="field-hint">an unsolved run ends exactly at this number</span>
           </label>
           <label class="field">
             <span class="field-label">Start speed</span>
             <input class="input" type="number" id="setSpeed" min="1" max="1000" step="1">
-            <span class="field-hint">generations/s the slider starts at when the page opens</span>
+            <span class="field-hint">the speed slider starts at when the page opens</span>
           </label>
           <label class="field">
             <span class="field-label">Max speed</span>
             <input class="input" type="number" id="setSpeedMax" min="10" max="1000" step="1">
-            <span class="field-hint">generations/s, the slider's upper bound</span>
           </label>
           <label class="field">
             <span class="field-label">Size penalty</span>
             <input class="input" type="number" id="setParsimony" min="0" max="0.1" step="0.001">
-            <span class="field-hint">0–0.1; higher — shorter formulas, but slower convergence</span>
+            <span class="field-hint">higher — shorter formulas, but slower convergence</span>
           </label>
           <label class="field">
             <span class="field-label">Tree depth</span>
             <input class="input" type="number" id="setMaxDepth" min="3" max="12" step="1">
-            <span class="field-hint">3–12 nodes in the longest branch</span>
+            <span class="field-hint">nodes in the longest branch</span>
           </label>
           <label class="field">
             <span class="field-label">Tournament size</span>
             <input class="input" type="number" id="setTournament" min="2" max="16" step="1">
-            <span class="field-hint">2–16; how many random formulas compete for selection</span>
+            <span class="field-hint">how many random formulas compete for selection</span>
           </label>
           <label class="field">
             <span class="field-label">Crossover probability</span>
             <input class="input" type="number" id="setPCrossover" min="0" max="1" step="0.05">
-            <span class="field-hint">0–1; the share of offspring from crossed pairs</span>
+            <span class="field-hint">the share of offspring from crossed pairs</span>
           </label>
           <label class="field">
             <span class="field-label">Mutation probability</span>
             <input class="input" type="number" id="setPMutate" min="0" max="1" step="0.05">
-            <span class="field-hint">0–1; the share of mutated offspring</span>
+            <span class="field-hint">the share of mutated offspring</span>
           </label>
           <label class="field">
             <span class="field-label">Elitism</span>
             <input class="input" type="number" id="setElitism" min="0" max="20" step="1">
-            <span class="field-hint">0–20; how many of the best carry over unchanged</span>
+            <span class="field-hint">how many of the best carry over unchanged</span>
           </label>
           <label class="field">
             <span class="field-label">Shrink generations</span>
@@ -637,14 +635,14 @@
           <label class="field">
             <span class="field-label">Shrink penalty</span>
             <input class="input" type="number" id="setShrinkParsimony" min="0" max="0.2" step="0.005">
-            <span class="field-hint">the size penalty during shrinking (usually far larger than the base one)</span>
+            <span class="field-hint">usually far larger than the base penalty</span>
           </label>
         </div>
 
           <label class="field">
             <span class="field-label">Autopilot generations</span>
             <input class="input" type="number" id="setAutopilotGens" min="1" max="10000" step="1">
-            <span class="field-hint">How many generations to spend on one task before moving to the next (1 to max generations)</span>
+            <span class="field-hint">generations spent on one task before the next</span>
           </label>
         </div>
 
@@ -653,7 +651,7 @@
           <label class="field">
             <span class="field-label">Language</span>
             <select class="input" id="setLang"></select>
-            <span class="field-hint">Detected from the machine's language on first launch; the choice is stored in this browser</span>
+            <span class="field-hint">stored in this browser</span>
           </label>
         </div>
 
@@ -670,7 +668,7 @@
               <input type="range" id="setNotifyVolume" min="0" max="1" step="0.05" style="width: 140px;">
               <span class="num" id="setNotifyVolumeVal" style="font-size: var(--fs-small); color: var(--muted);">0.1</span>
             </div>
-            <span class="field-hint">fire when the tab is minimized or inactive</span>
+            <span class="field-hint">when the tab is minimized or inactive</span>
           </div>
         </div>
 
@@ -685,7 +683,7 @@
         <div class="field">
           <span class="field-label">Running server</span>
           <button type="button" class="btn" id="restartServer">Restart server</button>
-          <span class="field-hint">the page reconnects in a couple of seconds; stop the run first</span>
+          <span class="field-hint">reconnects itself; a run must be stopped first</span>
         </div>
       </div>
     </section>
