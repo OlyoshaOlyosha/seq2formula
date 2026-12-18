@@ -6,10 +6,11 @@ All notable changes to this project are documented here. Format based on
 ## Unreleased
 
 ### Added
-- A single number in the sequence field searches for a constant formula: the candidate must give that number at several n, so `n` does not match 5 while a constant does; with the pi chip, π solves at the first generation. The terms table repeats the target across the scored points.
+- A single number in the sequence field searches for a constant formula: the candidate must give that number at several n, so `n` does not match 5 while a constant does; with the pi chip, π solves at the first generation. The terms table shows one column (the value at n = 1 and the worst error, per-point details in the tooltip).
 - A "Continue from the best saved result" checkbox: starting a sequence that already has saved history seeds the search with its best saved formula instead of starting from scratch.
 
 ### Changed
+- The server's default speed comes from the settings (start speed) instead of a hardcoded 100; the built-in default is the 1000 cap.
 - The terms table reads Target / Result / Error, and every chart label and legend goes through the interface language instead of staying English. The fitness line, the near-hit gallery caption and the difficulty titles are translated too.
 - The live fitness, error and diversity charts keep their full history, with y ranges that only widen during a run, so the curves stop jumping when the maximum changes.
 

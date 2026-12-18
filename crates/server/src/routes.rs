@@ -144,7 +144,7 @@ pub async fn post_run(
             )));
         }
     };
-    let speed = b.speed.unwrap_or(limits::DEFAULT_GPS);
+    let speed = b.speed.unwrap_or_else(|| manager.settings().speed);
     if !(0.5..=limits::SPEED_MAX).contains(&speed) {
         return Err(ApiError::unprocessable(format!(
             "speed must be within 0.5..{}",

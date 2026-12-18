@@ -506,6 +506,9 @@ impl RunManager {
     #[must_use]
     pub fn snapshot(&self) -> Value {
         let s = self.lock();
+        // Idle: report the configured startup speed, not a hardcoded one.
+        let delay =
+            if matches!(s.status, Status::Idle) { 1.0 / self.settings().speed } else { s.delay };
         let engine = s.engine.as_ref();
         json!({
             "type": "status",
@@ -520,7 +523,7 @@ impl RunManager {
             })),
             "generation": engine.map_or(0, AnyEngine::generation),
             "population": engine.map_or(0, AnyEngine::population),
-            "delay": s.delay,
+            "delay": delay,
             "best": s.last_gen.as_ref().and_then(|g| g.get("best").cloned()),
             "solved": engine.is_some_and(AnyEngine::solved),
             "finish_reason": s.finish_reason,

@@ -81,7 +81,7 @@ fn one_population() -> usize {
 
 /// Serde default of the startup speed (the slider's initial position).
 fn limit_speed() -> f64 {
-    100.0
+    1000.0
 }
 
 impl Default for Settings {
@@ -90,7 +90,7 @@ impl Default for Settings {
             population: 500,
             max_generations: 10_000,
             speed_max: 1000.0,
-            speed: 100.0,
+            speed: 1000.0,
             parsimony: 0.003,
             max_depth: 6,
             tournament: 3,
