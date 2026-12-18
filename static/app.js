@@ -50,9 +50,6 @@ const state = {
   lastCurveTopUpdate: 0,   // throttle the curve top list
   wasCurveShocking: false, // dedupe shock entries in the curve race log
   lastCurveLogGen: null,   // throttle "new best" entries
-  champions: [],           // sequence-mode best-formula history for the evolution playback
-  evoPlaying: false,       // evolution playback in progress
-  evoTimer: null,          // playback stepper handle
   curvePlayRaf: null,      // curve playback animation handle
 };
 
@@ -448,9 +445,6 @@ function resetBuffers() {
     sizesX: [], sizesY: [],
   };
   state.lastFormulaText = "";
-  state.champions = [];
-  stopEvolutionPlayback(true);
-  updateEvoBtn();
   state.genTimestamps = [];
   state.raceLog = [];
   state.lastExactSize = Infinity;
@@ -618,12 +612,6 @@ function applyGen(msg) {
   if (msg.best.text !== state.lastFormulaText) {
     state.lastFormulaText = msg.best.text;
     renderHeroFormula(astToLatex(msg.best.ast));
-    // remember each distinct champion for the evolution playback
-    state.champions.push({
-      gen: msg.gen + 1, text: msg.best.text, ast: msg.best.ast,
-      values: msg.best.values, error: msg.best.error,
-    });
-    updateEvoBtn();
   }
   const sub = [];
   sub.push(`${i18n.t("fitness")} ${fmtNum(msg.best.fitness)}`);
@@ -669,61 +657,6 @@ function updateHeroChart(values) {
   const chart = state.charts.hero;
   if (!seq || !seq.length || !chart) return;
   chart.setData(prepPlotData(seq, values));
-}
-
-/* Evolution playback: step through every distinct champion formula the
-   run has produced, one per step, redrawing the hero chart and formula.
-   Long unchanged stretches are already deduped — only text changes are
-   recorded. Click again (or start a new run) to stop. */
-function updateEvoBtn() {
-  const btn = $("evoBtn");
-  btn.hidden = state.champions.length < 2;
-  btn.textContent = state.evoPlaying ? i18n.t("Stop replay")
-    : i18n.t("Replay ({0})", state.champions.length);
-}
-
-function stopEvolutionPlayback(silent) {
-  if (state.evoTimer) {
-    clearInterval(state.evoTimer);
-    state.evoTimer = null;
-  }
-  const wasPlaying = state.evoPlaying;
-  state.evoPlaying = false;
-  if (wasPlaying && !silent) restoreFinalChampion();
-  updateEvoBtn();
-}
-
-function restoreFinalChampion() {
-  const last = state.champions[state.champions.length - 1];
-  if (!last) return;
-  renderHeroFormula(astToLatex(last.ast));
-  updateHeroChart(last.values);
-  $("heroLabel").textContent = i18n.t("Best formula");
-}
-
-function playEvolution() {
-  if (state.evoPlaying) {
-    stopEvolutionPlayback(false);
-    return;
-  }
-  const champs = state.champions;
-  if (champs.length < 2) return;
-  state.evoPlaying = true;
-  updateEvoBtn();
-  let i = 0;
-  const step = () => {
-    if (!state.evoPlaying) return;
-    const ch = champs[i];
-    renderHeroFormula(astToLatex(ch.ast));
-    updateHeroChart(ch.values);
-    $("heroLabel").textContent =
-      i18n.t("Evolution {0}/{1} · gen. {2}", i + 1, champs.length, ch.gen)
-      + (ch.error === null || ch.error === undefined ? "" : ` · ${fmtPercent(ch.error)}`);
-    i += 1;
-    if (i >= champs.length) stopEvolutionPlayback(false);
-  };
-  step();
-  state.evoTimer = setInterval(step, 700);
 }
 
 /* ---------- hover plot previews (history / hall / curiosities) ---------- */
@@ -3644,7 +3577,6 @@ function bindControls() {
     if (!state.curveBestCurves || !state.curveBestCurves.length) return;
     playCurveFit();
   });
-  $("evoBtn").addEventListener("click", playEvolution);
   $("curveExportBtn").addEventListener("click", async () => {
     try {
       const data = await api("/api/drawings");
