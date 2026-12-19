@@ -120,6 +120,9 @@ pub struct GPConfig {
     /// Scale mutation up and crossover down while the search stagnates.
     /// Off by default: the parity fixture pins the base rates.
     pub adaptive_rates: bool,
+    /// Keep an archive of the best individual per (size, error) niche and
+    /// re-inject its elites into the offspring. Off by default.
+    pub map_elites: bool,
 }
 
 impl Default for GPConfig {
@@ -155,6 +158,7 @@ impl Default for GPConfig {
             round_consts: false,
             functional: None,
             adaptive_rates: false,
+            map_elites: false,
         }
     }
 }
@@ -342,6 +346,8 @@ pub struct GPEngine<R: Rng> {
     /// share, sort, post, breed. A measurement aid for the examples; not
     /// part of the streamed payload.
     pub timings: Vec<(&'static str, f64)>,
+    /// MAP-Elites archive (niche -> best) when `cfg.map_elites` is on.
+    pub archive: std::collections::HashMap<(u64, u64), Best>,
 }
 
 /// Python-tuple-compatible key for rounded values: `-0.0` equals `0.0`,
@@ -437,6 +443,7 @@ impl<R: Rng> GPEngine<R> {
             stagnation_run: 0,
             curiosities: Vec::new(),
             timings: Vec::new(),
+            archive: std::collections::HashMap::new(),
         }
     }
 
@@ -572,6 +579,9 @@ impl<R: Rng> GPEngine<R> {
         let scored: Vec<(Node, Score)> = paired.into_iter().map(|(n, s, _)| (n, s)).collect();
         self.exact_pool = scored.iter().filter(|(_, sc)| sc.exact).cloned().collect();
         mark(&mut self.timings, "sort", &mut phase);
+        if self.cfg.map_elites {
+            self.update_archive(&scored);
+        }
 
         // Adaptive rates: while no new best appears, push mutation up and
         // crossover down (exploration); a new best resets to the base rates.
@@ -741,6 +751,25 @@ impl<R: Rng> GPEngine<R> {
         self.exact_pool.clear();
     }
 
+    /// MAP-Elites archive update: one niche per (size, error magnitude)
+    /// cell keeps its fittest individual, so the archive remembers good
+    /// solutions from regions the population has left behind.
+    fn update_archive(&mut self, scored: &[(Node, Score)]) {
+        const ARCHIVE_CAP: usize = 400;
+        for (node, sc) in scored {
+            if sc.values.is_none() || !sc.error.is_finite() {
+                continue;
+            }
+            let size_bin = (sc.size.min(40) / 4) as u64;
+            let err_bin = ((-sc.error.abs().max(1e-15).log10()).round() as i64).clamp(0, 14) as u64;
+            let niche = (size_bin, err_bin);
+            let better = self.archive.get(&niche).is_none_or(|b| sc.fitness > b.score.fitness);
+            if better && (self.archive.contains_key(&niche) || self.archive.len() < ARCHIVE_CAP) {
+                self.archive.insert(niche, Best { node: node.clone(), score: sc.clone() });
+            }
+        }
+    }
+
     fn breed(
         &mut self,
         scored: &[(Node, Score)],
@@ -786,6 +815,24 @@ impl<R: Rng> GPEngine<R> {
                 .collect()
         };
         let mut offspring: Vec<(Node, Arc<Lineage>)> = Vec::new();
+        // MAP-Elites: a few archive elites join the offspring, so niches
+        // the population has drifted away from are not forgotten.
+        if cfg.map_elites && !self.archive.is_empty() {
+            let keys: Vec<(u64, u64)> = self.archive.keys().copied().collect();
+            let count = keys.len().min(cfg.elitism.max(2));
+            for _ in 0..count {
+                if elite.len() + offspring.len() >= cfg.population {
+                    break;
+                }
+                let key = keys[self.rng.randbelow(keys.len())];
+                let node = match self.archive.get(&key) {
+                    Some(best) => best.node.clone(),
+                    None => continue,
+                };
+                let entry = self.fresh_lineage(node, Vec::new());
+                offspring.push(entry);
+            }
+        }
         // Random immigrants: a constant trickle of fresh trees keeps
         // baseline diversity from collapsing into clones.
         #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
