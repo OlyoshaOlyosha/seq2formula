@@ -205,6 +205,20 @@ pub const MAX_LINEAGE_NODES: usize = 40;
 /// Depth limit for the streamed lineage tree.
 pub const MAX_LINEAGE_DEPTH: usize = 12;
 
+impl Drop for Lineage {
+    /// Unlink the parents iteratively: a child holds its ancestors, so a
+    /// long run builds a chain thousands deep, and the default recursive
+    /// drop would overflow the stack (seen as a tokio worker crash).
+    fn drop(&mut self) {
+        let mut stack: Vec<Arc<Lineage>> = std::mem::take(&mut self.parents);
+        while let Some(arc) = stack.pop() {
+            if let Ok(mut inner) = Arc::try_unwrap(arc) {
+                stack.extend(std::mem::take(&mut inner.parents));
+            }
+        }
+    }
+}
+
 impl Lineage {
     /// The JSON tree the dashboard draws (bounded by [`MAX_LINEAGE_NODES`]
     /// and [`MAX_LINEAGE_DEPTH`], newest node first).
@@ -1354,6 +1368,27 @@ mod tests {
             let to = (i + 1) % 3;
             assert_eq!(port.engines[to].population.last().unwrap().to_text(), *donor);
         }
+    }
+
+    #[test]
+    fn dropping_a_long_lineage_chain_does_not_recurse() {
+        // A chain this deep overflows the stack with the default recursive
+        // drop; the iterative Drop unlinks it on the heap.
+        let mut head = Arc::new(Lineage {
+            generation: 0,
+            text: "n".to_string(),
+            ast: Node::Var,
+            parents: Vec::new(),
+        });
+        for generation in 1..200_000 {
+            head = Arc::new(Lineage {
+                generation,
+                text: "n".to_string(),
+                ast: Node::Var,
+                parents: vec![head],
+            });
+        }
+        drop(head);
     }
 
     #[test]
