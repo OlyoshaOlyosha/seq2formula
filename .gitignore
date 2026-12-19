@@ -30,3 +30,6 @@ __pycache__/
 
 # Rust
 target/
+
+# graphify knowledge graph (regenerable artifact)
+graphify-out/
