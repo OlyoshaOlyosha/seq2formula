@@ -164,7 +164,7 @@ checksum = "0e9c71c2167ca323c882b99918929403426e2373ea17242ff5653e0d5e1058be"
 
 [[package]]
 name = "engine"
-version = "2.4.0"
+version = "2.5.0"
 dependencies = [
  "libm",
  "pcg64-np",
@@ -557,7 +557,7 @@ dependencies = [
 
 [[package]]
 name = "server"
-version = "2.4.0"
+version = "2.5.0"
 dependencies = [
  "axum",
  "engine",

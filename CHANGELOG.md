@@ -3,7 +3,7 @@
 All notable changes to this project are documented here. Format based on
 [Keep a Changelog](https://keepachangelog.com); versions follow semver.
 
-## Unreleased
+## v2.5.0 - 2026-12-19
 
 ### Added
 - A single number in the sequence field searches for a constant formula: the candidate must give that number at several n, so `n` does not match 5 while a constant does; with the pi chip, π solves at the first generation. The terms table shows one column (the value at n = 1 and the worst error, per-point details in the tooltip).
