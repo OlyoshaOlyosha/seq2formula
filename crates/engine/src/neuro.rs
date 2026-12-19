@@ -1198,7 +1198,7 @@ impl<R: Rng> NeuroEngine<R> {
             }
             Node::Neg(child) => (**child).clone(),
             // Terminals have no memetic move here.
-            Node::Prev | Node::Var => return None,
+            Node::Prev | Node::Var | Node::Sum(_) => return None,
         };
         Some(replace_subtree(tree, &path, new))
     }

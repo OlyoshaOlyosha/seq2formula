@@ -825,7 +825,7 @@ fn collect_features(node: &Node, ops: &mut Vec<BinOpKind>, funcs: &mut Vec<Unary
             collect_features(then, ops, funcs);
             collect_features(otherwise, ops, funcs);
         }
-        Node::Neg(child) => collect_features(child, ops, funcs),
+        Node::Neg(child) | Node::Sum(child) => collect_features(child, ops, funcs),
         Node::Const(_) | Node::Var | Node::Prev => {}
     }
 }

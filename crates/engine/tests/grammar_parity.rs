@@ -197,6 +197,8 @@ fn check_invariants(node: &Node, ops: &[BinOpKind], funcs: &[UnaryFn]) {
         }
         Node::Neg(child) => check_invariants(child, ops, funcs),
         Node::Prev => panic!("prev appeared without recurrence"),
+        // The sum chip is off in every parity run.
+        Node::Sum(_) => panic!("sum appeared without the sum chip"),
         Node::Const(_) | Node::Var => {}
     }
 }

@@ -893,7 +893,7 @@ pub fn point_mutation(
                 Node::UnOp(*rng.choice(funcs), child)
             }
         }
-        Node::Neg(child) => *child,
+        Node::Neg(child) | Node::Sum(child) => *child,
     };
     // Mirrors Python exactly: no repair here. A swapped-in node can leave
     // an illegal ^ under a parent or a non-comparison in a fork's cond

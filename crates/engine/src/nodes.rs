@@ -151,6 +151,9 @@ pub enum Node {
     UnOp(UnaryFn, Box<Node>),
     BinOp(BinOpKind, Box<Node>, Box<Node>),
     If(Box<Node>, Box<Node>, Box<Node>),
+    /// Sum over k = 1..n of the body evaluated with the variable set to k
+    /// (the `Σ` chip).
+    Sum(Box<Node>),
 }
 
 impl Node {
@@ -165,7 +168,7 @@ impl Node {
     pub fn size(&self) -> usize {
         match self {
             Self::Const(_) | Self::Var | Self::Prev => 1,
-            Self::Neg(child) | Self::UnOp(_, child) => 1 + child.size(),
+            Self::Neg(child) | Self::UnOp(_, child) | Self::Sum(child) => 1 + child.size(),
             Self::BinOp(_, left, right) => 1 + left.size() + right.size(),
             Self::If(cond, then, otherwise) => 1 + cond.size() + then.size() + otherwise.size(),
         }
@@ -176,7 +179,7 @@ impl Node {
     pub fn depth(&self) -> usize {
         match self {
             Self::Const(_) | Self::Var | Self::Prev => 1,
-            Self::Neg(child) | Self::UnOp(_, child) => 1 + child.depth(),
+            Self::Neg(child) | Self::UnOp(_, child) | Self::Sum(child) => 1 + child.depth(),
             Self::BinOp(_, left, right) => 1 + left.depth().max(right.depth()),
             Self::If(cond, then, otherwise) => {
                 1 + cond.depth().max(then.depth()).max(otherwise.depth())
@@ -190,7 +193,7 @@ impl Node {
         match self {
             Self::Prev => true,
             Self::Const(_) | Self::Var => false,
-            Self::Neg(child) | Self::UnOp(_, child) => child.contains_prev(),
+            Self::Neg(child) | Self::UnOp(_, child) | Self::Sum(child) => child.contains_prev(),
             Self::BinOp(_, left, right) => left.contains_prev() || right.contains_prev(),
             Self::If(cond, then, otherwise) => {
                 cond.contains_prev() || then.contains_prev() || otherwise.contains_prev()
@@ -206,7 +209,7 @@ impl Node {
         match self {
             Self::Const(_) => true,
             Self::Var | Self::Prev => false,
-            Self::Neg(child) | Self::UnOp(_, child) => child.is_const_expr(),
+            Self::Neg(child) | Self::UnOp(_, child) | Self::Sum(child) => child.is_const_expr(),
             Self::BinOp(_, left, right) => left.is_const_expr() && right.is_const_expr(),
             Self::If(cond, then, otherwise) => {
                 cond.is_const_expr() && then.is_const_expr() && otherwise.is_const_expr()
@@ -233,7 +236,7 @@ impl Node {
             Self::If(cond, then, otherwise) => {
                 2.0 + cond.weighted_size() + then.weighted_size() + otherwise.weighted_size()
             }
-            Self::UnOp(_, child) => 2.0 + child.weighted_size(),
+            Self::UnOp(_, child) | Self::Sum(child) => 2.0 + child.weighted_size(),
             Self::Neg(child) => 1.0 + child.weighted_size(),
             Self::Const(value) => const_weight(*value),
             Self::Var | Self::Prev => 1.0,
@@ -250,7 +253,7 @@ impl Node {
             Self::If(cond, then, otherwise) => {
                 cond.fraction_penalty() + then.fraction_penalty() + otherwise.fraction_penalty()
             }
-            Self::UnOp(_, child) | Self::Neg(child) => child.fraction_penalty(),
+            Self::UnOp(_, child) | Self::Neg(child) | Self::Sum(child) => child.fraction_penalty(),
             Self::Const(value) => {
                 if (*value - PI).abs() < 1e-12 || (*value - E).abs() < 1e-12 {
                     return 0.0;
@@ -277,6 +280,16 @@ impl Node {
             Self::Const(value) => out.push_str(&num_text(*value)),
             Self::Var => out.push('n'),
             Self::Prev => out.push_str("prev"),
+            Self::Sum(child) => {
+                let mut text = String::from("sum(k=1..n, ");
+                child.fmt_into(&mut text, 0);
+                text.push(')');
+                if parent_prec > 0 {
+                    let _ = write!(out, "({text})");
+                } else {
+                    out.push_str(&text);
+                }
+            }
             // Unary minus binds looser than ^ and tighter than * /.
             Self::Neg(child) => {
                 out.push('-');
@@ -344,6 +357,7 @@ impl Node {
             Self::Const(value) => json!({"t": "c", "v": value}),
             Self::Var => json!({"t": "n"}),
             Self::Prev => json!({"t": "p"}),
+            Self::Sum(child) => json!({"t": "sum", "x": child.to_json()}),
             Self::Neg(child) => json!({"t": "~", "x": child.to_json()}),
             Self::UnOp(f, child) => json!({"t": "f", "n": f.as_str(), "x": child.to_json()}),
             Self::If(cond, then, otherwise) => json!({
@@ -383,6 +397,7 @@ impl Node {
             }
             "n" => Ok(Self::Var),
             "p" => Ok(Self::Prev),
+            "sum" => Ok(Self::Sum(Box::new(Self::from_json_at(&obj["x"], depth + 1)?))),
             "~" => Ok(Self::Neg(Box::new(Self::from_json_at(&obj["x"], depth + 1)?))),
             "f" => {
                 let name = obj["n"].as_str().unwrap_or_default();
@@ -559,6 +574,7 @@ fn sort_terms(terms: &mut [(Node, f64)]) {
 pub fn simplify(node: &Node, ops: &[BinOpKind]) -> Node {
     let has = |op: BinOpKind| ops.contains(&op);
     match node {
+        Node::Sum(child) => Node::Sum(Box::new(simplify(child, ops))),
         Node::If(cond, then, otherwise) => {
             let cond = simplify(cond, ops);
             let then = simplify(then, ops);

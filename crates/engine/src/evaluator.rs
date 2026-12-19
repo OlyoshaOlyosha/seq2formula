@@ -202,6 +202,19 @@ fn eval(node: &Node, n: f64, prev: f64) -> EvalResult {
             if take_then { eval(then, n, prev) } else { eval(otherwise, n, prev) }
         }
         Node::BinOp(op, left, right) => binop(*op, eval(left, n, prev)?, eval(right, n, prev)?),
+        // Sum over k = 1..n (integer terms): the body sees k as the
+        // variable. A non-finite running sum turns the whole candidate
+        // invalid, like every other overflow.
+        Node::Sum(child) => {
+            let mut total = 0.0;
+            for k in 1..=n.max(0.0) as u64 {
+                total += eval(child, k as f64, prev)?;
+                if !total.is_finite() {
+                    return None;
+                }
+            }
+            Some(total)
+        }
     }
 }
 
@@ -365,6 +378,25 @@ mod tests {
         assert_eq!(evaluate(&chain, 4.0), 677.0);
         // prev alone is constant 1 - it must not loop forever.
         assert_eq!(evaluate_all(&Node::Prev, 3), Some(vec![1.0, 1.0, 1.0]));
+    }
+
+    #[test]
+    fn sum_accumulates_the_body_over_k() {
+        // sum(k=1..n, k) = n(n+1)/2; at n = 4 -> 10.
+        let tri = Node::Sum(Box::new(Node::Var));
+        assert_eq!(evaluate_all(&tri, 4), Some(vec![1.0, 3.0, 6.0, 10.0]));
+        // sum(k=1..n, 1) = n.
+        let count = Node::Sum(Box::new(c(1.0)));
+        assert_eq!(evaluate(&count, 5.0), 5.0);
+        // A sum of k^2 stays finite, an exploding body becomes invalid.
+        let pow = Node::Sum(Box::new(Node::binop(BinOpKind::Pow, Node::Var, c(2.0))));
+        assert_eq!(evaluate(&pow, 3.0), 14.0);
+        let boom = Node::Sum(Box::new(Node::binop(
+            BinOpKind::Pow,
+            c(10.0),
+            Node::binop(BinOpKind::Mul, Node::Var, c(20.0)),
+        )));
+        assert_eq!(evaluate_all(&boom, 10), None);
     }
 
     #[test]
