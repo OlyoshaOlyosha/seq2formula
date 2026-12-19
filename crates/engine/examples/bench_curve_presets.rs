@@ -113,6 +113,11 @@ fn main() {
                 sin_seed: std::env::var("SIN").is_ok_and(|v| v == "1"),
                 spiral_seed: std::env::var("SPIRAL").is_ok_and(|v| v == "1"),
                 star_seed: std::env::var("STAR").is_ok_and(|v| v == "1"),
+                allowed_funcs: if std::env::var("ABS").is_ok_and(|v| v == "1") {
+                    Some(vec![engine::UnaryFn::Abs])
+                } else {
+                    None
+                },
                 ..CurveConfig::default()
             };
             let mut gp = CurveGP::new(std::slice::from_ref(&pts), cfg).expect("valid target");
