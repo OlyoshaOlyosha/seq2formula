@@ -819,7 +819,7 @@ impl<R: Rng> GPEngine<R> {
         // the population has drifted away from are not forgotten.
         if cfg.map_elites && !self.archive.is_empty() {
             let keys: Vec<(u64, u64)> = self.archive.keys().copied().collect();
-            let count = keys.len().min(cfg.elitism.max(2));
+            let count = keys.len().min(1);
             for _ in 0..count {
                 if elite.len() + offspring.len() >= cfg.population {
                     break;
