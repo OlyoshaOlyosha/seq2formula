@@ -53,6 +53,18 @@ fn gp_solved(p: &Value, expr_base: bool) -> usize {
     let t = terms(p);
     (1..=SEEDS)
         .filter(|&seed| {
+            // `FUNCS=asin,acos,exp` adds optional functions on top of the
+            // puzzle's own requirements, for dilution measurements.
+            let mut funcs = funcs.clone();
+            if let Ok(extra) = std::env::var("FUNCS") {
+                for name in extra.split(',').map(str::trim).filter(|s| !s.is_empty()) {
+                    if let Some(f) = UnaryFn::from_str_opt(name) {
+                        if !funcs.contains(&f) {
+                            funcs.push(f);
+                        }
+                    }
+                }
+            }
             let cfg = GPConfig {
                 seed: Some(seed),
                 max_generations: std::env::var("GENS")

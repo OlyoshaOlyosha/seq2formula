@@ -119,6 +119,9 @@ fn unary(f: UnaryFn, x: f64) -> EvalResult {
         UnaryFn::Cos => libm::cos(x),
         UnaryFn::Tan => libm::tan(x),
         UnaryFn::Atan => libm::atan(x),
+        UnaryFn::Asin => libm::asin(x),
+        UnaryFn::Acos => libm::acos(x),
+        UnaryFn::Exp => libm::exp(x),
         UnaryFn::Ln => {
             if x <= 0.0 {
                 return None;
@@ -307,6 +310,22 @@ mod tests {
         let pi = evaluate(&four_atan_one, 1.0);
         assert!((pi - std::f64::consts::PI).abs() < 1e-15);
         assert_eq!(evaluate(&Node::UnOp(UnaryFn::Atan, Box::new(c(0.0))), 1.0), 0.0);
+    }
+
+    #[test]
+    fn inverse_trig_and_exp() {
+        let one = || Box::new(c(1.0));
+        let asin_one = evaluate(&Node::UnOp(UnaryFn::Asin, one()), 1.0);
+        assert!((asin_one - std::f64::consts::FRAC_PI_2).abs() < 1e-15);
+        let acos_one = evaluate(&Node::UnOp(UnaryFn::Acos, one()), 1.0);
+        assert!(acos_one.abs() < 1e-15);
+        // asin is undefined outside [-1, 1].
+        assert_eq!(evaluate_at(&Node::UnOp(UnaryFn::Asin, Box::new(c(2.0))), 1.0), None);
+        let e = evaluate(&Node::UnOp(UnaryFn::Exp, one()), 1.0);
+        assert!((e - std::f64::consts::E).abs() < 1e-15);
+        let ln_e =
+            evaluate(&Node::UnOp(UnaryFn::Ln, Box::new(Node::UnOp(UnaryFn::Exp, one()))), 1.0);
+        assert!((ln_e - 1.0).abs() < 1e-15);
     }
 
     #[test]
