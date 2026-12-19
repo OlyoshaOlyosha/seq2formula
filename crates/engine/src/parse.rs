@@ -7,13 +7,17 @@
 
 use crate::nodes::{BinOpKind, Node, UnaryFn};
 
+/// Deepest recursion the parser accepts, the same order as the JSON AST
+/// cap in `nodes.rs`: a hostile target string cannot overflow the stack.
+pub const MAX_PARSE_DEPTH: usize = 64;
+
 /// Parse `text` into a formula tree.
 ///
 /// # Errors
 /// Returns the offending position when the text is not a formula.
 pub fn parse_formula(text: &str) -> Result<Node, String> {
     let chars: Vec<char> = text.chars().filter(|c| !c.is_whitespace()).collect();
-    let mut p = Parser { s: &chars, i: 0 };
+    let mut p = Parser { s: &chars, i: 0, depth: 0 };
     let node = p.expr()?;
     if p.i != p.s.len() {
         return Err(format!("unexpected '{}' at position {}", p.s[p.i], p.i));
@@ -24,6 +28,9 @@ pub fn parse_formula(text: &str) -> Result<Node, String> {
 struct Parser<'a> {
     s: &'a [char],
     i: usize,
+    /// Recursion depth: every nesting cycle (parentheses, unary chains)
+    /// passes through [`Self::unary`], which is where the cap is checked.
+    depth: usize,
 }
 
 impl Parser<'_> {
@@ -70,6 +77,16 @@ impl Parser<'_> {
     }
 
     fn unary(&mut self) -> Result<Node, String> {
+        self.depth += 1;
+        if self.depth > MAX_PARSE_DEPTH {
+            return Err(format!("the formula is nested deeper than {MAX_PARSE_DEPTH}"));
+        }
+        let node = self.unary_inner();
+        self.depth -= 1;
+        node
+    }
+
+    fn unary_inner(&mut self) -> Result<Node, String> {
         if self.peek() == Some('-') {
             // A signed number literal binds as one value: -0.5 ^ 0 is
             // (-0.5)^0, matching how the renderer prints negative bases.
@@ -171,6 +188,18 @@ mod tests {
     use super::*;
     use crate::grammar::{BINARY_OPS, StdRng, random_tree};
     use crate::nodes::UnaryFn;
+
+    #[test]
+    fn deep_nesting_is_an_error_not_a_stack_overflow() {
+        // Thousands of parentheses used to recurse without a limit.
+        let deep = format!("{}n{}", "(".repeat(10_000), ")".repeat(10_000));
+        assert!(parse_formula(&deep).is_err());
+        let minuses = format!("{}n", "-".repeat(10_000));
+        assert!(parse_formula(&minuses).is_err());
+        // Just below the cap still parses.
+        let ok = format!("{}n{}", "(".repeat(MAX_PARSE_DEPTH - 1), ")".repeat(MAX_PARSE_DEPTH - 1));
+        assert_eq!(parse_formula(&ok).unwrap(), Node::Var);
+    }
 
     #[test]
     fn parses_the_common_shapes() {

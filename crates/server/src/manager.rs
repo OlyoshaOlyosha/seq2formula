@@ -1154,6 +1154,27 @@ async fn loop_step(manager: &SharedManager, next_gen: &mut Option<Instant>) -> b
         (eng, payload, solved_now)
     });
     let Ok((eng, payload, solved_now)) = handle.await else {
+        // The step panicked and the engine is gone with it. Report the
+        // failure instead of leaving the dashboard "running" forever.
+        {
+            let mut s = manager.lock();
+            s.status = Status::Finished;
+            s.finish_reason = Some("crashed".to_string());
+            s.finalized = true;
+            s.engine = None;
+        }
+        manager.broadcast(&json!({
+            "type": "finished",
+            "reason": "crashed",
+            "formula": null,
+            "formula_text": null,
+            "size": null,
+            "generations": 0,
+            "time_s": null,
+            "hall_entry": null,
+            "shortest_text": null,
+            "is_autopilot": false,
+        }));
         return false;
     };
     let Some((payload, (done, continue_mode, is_autopilot, autopilot_gens))) =
