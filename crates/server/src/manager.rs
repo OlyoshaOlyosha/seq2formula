@@ -94,6 +94,7 @@ impl AnyEngine {
                 grammar.recurrence,
                 grammar.expr_base,
                 grammar.binet,
+                grammar.sum,
             );
         }
     }
@@ -553,6 +554,8 @@ pub struct GrammarSet {
     pub binet: bool,
     /// Extra parsimony for long decimal constants, off unless requested.
     pub round_consts: bool,
+    /// Sums over k = 1..n, off unless requested.
+    pub sum: bool,
 }
 
 /// Split the flat feature-token list into (ops, funcs, consts); `None`
@@ -570,6 +573,7 @@ pub fn validate_grammar(ops: Option<&[String]>) -> Result<GrammarSet, ApiError> 
             expr_base: false,
             binet: false,
             round_consts: false,
+            sum: false,
         });
     };
     if tokens.is_empty() {
@@ -584,7 +588,7 @@ pub fn validate_grammar(ops: Option<&[String]>) -> Result<GrammarSet, ApiError> 
             !op_names.contains(&t.as_str())
                 && !cmp_names.contains(&t.as_str())
                 && !func_names.contains(&t.as_str())
-                && !["pi", "e", "if", "prev", "^ek", "^cp", "round"].contains(&t.as_str())
+                && !["pi", "e", "if", "prev", "^ek", "^cp", "round", "sum"].contains(&t.as_str())
         })
         .collect();
     if !bad.is_empty() {
@@ -617,6 +621,7 @@ pub fn validate_grammar(ops: Option<&[String]>) -> Result<GrammarSet, ApiError> 
     let expr_base = ordered.iter().any(|t| t == "^ek");
     let binet = ordered.iter().any(|t| t == "^cp");
     let round_consts = ordered.iter().any(|t| t == "round");
+    let sum = ordered.iter().any(|t| t == "sum");
     Ok(GrammarSet {
         ops: Some(bin_ops),
         funcs: Some(funcs),
@@ -625,6 +630,7 @@ pub fn validate_grammar(ops: Option<&[String]>) -> Result<GrammarSet, ApiError> 
         expr_base,
         binet,
         round_consts,
+        sum,
     })
 }
 
@@ -977,6 +983,7 @@ pub fn start(manager: &SharedManager, request: &RunRequest) -> Result<Value, Api
                 expr_base: grammar.expr_base,
                 binet: grammar.binet,
                 round_consts: grammar.round_consts,
+                sum: grammar.sum,
                 functional: functional.clone(),
                 adaptive_rates: true,
                 shrink_generations: settings.shrink_generations,

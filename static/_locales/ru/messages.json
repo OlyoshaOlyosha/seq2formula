@@ -456,6 +456,7 @@
  "population must be within {0}..{1}": "популяция должна быть в пределах {0}..{1}",
  "portfolio must be within {0}..{1}": "размер портфеля должен быть в пределах {0}..{1}",
  "prefer round constants: charge extra for long decimals such as 1.234234": "предпочитать круглые константы: длинные дроби вроде 1.234234 штрафуются",
+ "sum over k = 1..n: the body is evaluated for every k and added, e.g. the triangular numbers": "сумма по k = 1..n: тело вычисляется для каждого k и складывается, например треугольные числа",
  "provide terms or puzzle_id": "нужны terms или puzzle_id",
  "puzzle": "пазл",
  "random": "случайный",

@@ -109,6 +109,8 @@ pub struct GPConfig {
     pub expr_base: bool,
     /// Allow Binet-style conjugate pairs of powers. Off by default.
     pub binet: bool,
+    /// Allow sums over k = 1..n (`Σ` chip). Off by default.
+    pub sum: bool,
     /// Charge extra parsimony for long decimal constants, so the search
     /// prefers round numbers and named constants. Off by default.
     pub round_consts: bool,
@@ -149,6 +151,7 @@ impl Default for GPConfig {
             recurrence: false,
             expr_base: false,
             binet: false,
+            sum: false,
             round_consts: false,
             functional: None,
             adaptive_rates: false,
@@ -294,6 +297,8 @@ pub struct GPEngine<R: Rng> {
     pub expr_base: bool,
     /// Binet-style conjugate pairs of powers allowed.
     pub binet: bool,
+    /// Sum over k = 1..n allowed (`Σ` chip).
+    pub sum: bool,
     /// Extra parsimony for long decimal constants.
     pub round_consts: bool,
     /// Functional mode target, if any.
@@ -361,6 +366,7 @@ impl<R: Rng> GPEngine<R> {
         let recur = cfg.recurrence;
         let expr_base = cfg.expr_base;
         let binet = cfg.binet;
+        let sum = cfg.sum;
         let round_consts = cfg.round_consts;
         let functional = cfg.functional.clone();
         let population = initial_population(
@@ -373,6 +379,7 @@ impl<R: Rng> GPEngine<R> {
             recur,
             expr_base,
             binet,
+            sum,
         );
         let lin_pop: Vec<Arc<Lineage>> = population
             .iter()
@@ -395,6 +402,7 @@ impl<R: Rng> GPEngine<R> {
             recur,
             expr_base,
             binet,
+            sum,
             round_consts,
             functional,
             rng,
@@ -687,6 +695,7 @@ impl<R: Rng> GPEngine<R> {
     /// on Continue): repair every tree to the new operator set and drop
     /// the cached elites, which may hold tokens that are now disabled.
     /// `None` members mean the full set, exactly like `GPConfig`.
+    #[allow(clippy::fn_params_excessive_bools)] // one bool per grammar chip
     pub fn set_grammar(
         &mut self,
         allowed_ops: Option<&[BinOpKind]>,
@@ -695,6 +704,7 @@ impl<R: Rng> GPEngine<R> {
         recur: bool,
         expr_base: bool,
         binet: bool,
+        sum: bool,
     ) {
         let ops: Vec<BinOpKind> =
             allowed_ops.map_or_else(|| BINARY_OPS.to_vec(), <[BinOpKind]>::to_vec);
@@ -705,7 +715,7 @@ impl<R: Rng> GPEngine<R> {
         let specials: Vec<f64> = const_tokens.iter().filter_map(|t| special_value(t)).collect();
         let Self { population, rng, .. } = self;
         for node in population.iter_mut() {
-            *node = ensure_grammar(node, rng, &ops, &funcs, recur, expr_base);
+            *node = ensure_grammar(node, rng, &ops, &funcs, recur, expr_base, sum);
         }
         self.ops = ops;
         self.funcs = funcs;
@@ -713,6 +723,7 @@ impl<R: Rng> GPEngine<R> {
         self.recur = recur;
         self.expr_base = expr_base;
         self.binet = binet;
+        self.sum = sum;
         self.exact_pool.clear();
     }
 
@@ -777,6 +788,7 @@ impl<R: Rng> GPEngine<R> {
                     self.recur,
                     self.expr_base,
                     self.binet,
+                    self.sum,
                 );
                 let entry = self.fresh_lineage(child, Vec::new());
                 offspring.push(entry);
@@ -794,6 +806,7 @@ impl<R: Rng> GPEngine<R> {
                     self.recur,
                     self.expr_base,
                     self.binet,
+                    self.sum,
                 );
                 let entry = self.fresh_lineage(child, Vec::new());
                 offspring.push(entry);
@@ -831,6 +844,7 @@ impl<R: Rng> GPEngine<R> {
                         self.recur,
                         self.expr_base,
                         self.binet,
+                        self.sum,
                     );
                 }
             } else {
@@ -845,6 +859,7 @@ impl<R: Rng> GPEngine<R> {
                         self.recur,
                         self.expr_base,
                         self.binet,
+                        self.sum,
                     );
                 }
                 if self.rng.random() < 0.05 {
@@ -1097,6 +1112,7 @@ pub struct Portfolio<R: Rng> {
 impl<R: Rng> Portfolio<R> {
     /// Re-target every population at a changed grammar (see
     /// `GPEngine::set_grammar`).
+    #[allow(clippy::fn_params_excessive_bools)] // one bool per grammar chip
     pub fn set_grammar(
         &mut self,
         allowed_ops: Option<&[BinOpKind]>,
@@ -1105,9 +1121,18 @@ impl<R: Rng> Portfolio<R> {
         recur: bool,
         expr_base: bool,
         binet: bool,
+        sum: bool,
     ) {
         for engine in &mut self.engines {
-            engine.set_grammar(allowed_ops, allowed_funcs, allowed_consts, recur, expr_base, binet);
+            engine.set_grammar(
+                allowed_ops,
+                allowed_funcs,
+                allowed_consts,
+                recur,
+                expr_base,
+                binet,
+                sum,
+            );
         }
     }
 }
@@ -1249,7 +1274,7 @@ mod tests {
         for _ in 0..3 {
             eng.step();
         }
-        eng.set_grammar(Some(&[BinOpKind::Add]), Some(&[]), Some(&[]), false, false, false);
+        eng.set_grammar(Some(&[BinOpKind::Add]), Some(&[]), Some(&[]), false, false, false, false);
         assert!(
             eng.population.iter().all(|n| !uses(n, BinOpKind::Mod) && !uses(n, BinOpKind::Pow))
         );

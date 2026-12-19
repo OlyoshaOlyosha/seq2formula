@@ -232,6 +232,7 @@ mod tests {
                 false,
                 false,
                 false,
+                false,
             );
             if ambiguous_power(&tree) {
                 continue;

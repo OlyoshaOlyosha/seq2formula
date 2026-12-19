@@ -61,7 +61,9 @@ const POW_KN_P: f64 = 0.90;
 /// constant side instead of the plain forms.
 pub const POW_EXPR_BASE_P: f64 = 0.25;
 /// Chance, with the conjugate-pair chip on, that a node is a Binet pair.
-pub const CONJ_PAIR_P: f64 = 0.08;
+const CONJ_PAIR_P: f64 = 0.08;
+/// Chance, with the sum chip on, that a node is a sum over k = 1..n.
+const SUM_P: f64 = 0.1;
 
 /// The random source the grammar draws from.
 pub trait Rng {
@@ -454,6 +456,7 @@ pub fn random_tree(
     recur: bool,
     expr_base: bool,
     binet: bool,
+    sum: bool,
 ) -> Node {
     if max_depth <= 1 || (grow && rng.random() < GROW_TERMINATE_P) {
         if recur && rng.random() < PREV_P {
@@ -469,10 +472,35 @@ pub fn random_tree(
     {
         return conj_pair(rng);
     }
+    if sum && max_depth >= 3 && rng.random() < SUM_P {
+        let body = random_tree(
+            rng,
+            max_depth - 1,
+            grow,
+            ops,
+            funcs,
+            specials,
+            recur,
+            expr_base,
+            binet,
+            sum,
+        );
+        return Node::Sum(Box::new(body));
+    }
     if !funcs.is_empty() && rng.random() < UNARY_NODE_P {
         let name = *rng.choice(funcs);
-        let child =
-            random_tree(rng, max_depth - 1, grow, ops, funcs, specials, recur, expr_base, binet);
+        let child = random_tree(
+            rng,
+            max_depth - 1,
+            grow,
+            ops,
+            funcs,
+            specials,
+            recur,
+            expr_base,
+            binet,
+            sum,
+        );
         return wrap_func(name, child);
     }
     if if_enabled(ops) && max_depth >= 3 && rng.random() < IF_NODE_P {
@@ -480,13 +508,55 @@ pub fn random_tree(
             ops.iter().copied().filter(|op| CMP_OPS.contains(op)).collect();
         let cond = Node::binop(
             *rng.choice(&cmp_ops),
-            random_tree(rng, max_depth - 2, grow, ops, funcs, specials, recur, expr_base, binet),
-            random_tree(rng, max_depth - 2, grow, ops, funcs, specials, recur, expr_base, binet),
+            random_tree(
+                rng,
+                max_depth - 2,
+                grow,
+                ops,
+                funcs,
+                specials,
+                recur,
+                expr_base,
+                binet,
+                sum,
+            ),
+            random_tree(
+                rng,
+                max_depth - 2,
+                grow,
+                ops,
+                funcs,
+                specials,
+                recur,
+                expr_base,
+                binet,
+                sum,
+            ),
         );
-        let then =
-            random_tree(rng, max_depth - 1, grow, ops, funcs, specials, recur, expr_base, binet);
-        let otherwise =
-            random_tree(rng, max_depth - 1, grow, ops, funcs, specials, recur, expr_base, binet);
+        let then = random_tree(
+            rng,
+            max_depth - 1,
+            grow,
+            ops,
+            funcs,
+            specials,
+            recur,
+            expr_base,
+            binet,
+            sum,
+        );
+        let otherwise = random_tree(
+            rng,
+            max_depth - 1,
+            grow,
+            ops,
+            funcs,
+            specials,
+            recur,
+            expr_base,
+            binet,
+            sum,
+        );
         return Node::If(Box::new(cond), Box::new(then), Box::new(otherwise));
     }
     let op = *rng.choice(ops);
@@ -506,6 +576,7 @@ pub fn random_tree(
                 recur,
                 expr_base,
                 binet,
+                sum,
             );
             let exponent = if want_compound {
                 const_expr(rng, 2, ops, funcs, specials)
@@ -531,19 +602,32 @@ pub fn random_tree(
                 recur,
                 expr_base,
                 binet,
+                sum,
             );
             return Node::binop(op, base, right);
         }
         let left = if want_compound {
             const_expr(rng, 2, ops, funcs, specials)
         } else {
-            random_tree(rng, max_depth - 1, grow, ops, funcs, specials, recur, expr_base, binet)
+            random_tree(
+                rng,
+                max_depth - 1,
+                grow,
+                ops,
+                funcs,
+                specials,
+                recur,
+                expr_base,
+                binet,
+                sum,
+            )
         };
         return Node::binop(op, left, Node::Var);
     }
-    let left = random_tree(rng, max_depth - 1, grow, ops, funcs, specials, recur, expr_base, binet);
+    let left =
+        random_tree(rng, max_depth - 1, grow, ops, funcs, specials, recur, expr_base, binet, sum);
     let right =
-        random_tree(rng, max_depth - 1, grow, ops, funcs, specials, recur, expr_base, binet);
+        random_tree(rng, max_depth - 1, grow, ops, funcs, specials, recur, expr_base, binet, sum);
     Node::binop(op, left, right)
 }
 
@@ -736,11 +820,12 @@ pub fn ensure_grammar(
     funcs: &[UnaryFn],
     recur: bool,
     expr_base: bool,
+    sum: bool,
 ) -> Node {
     match node {
         Node::BinOp(op, left, right) => {
-            let left = ensure_grammar(left, rng, ops, funcs, recur, expr_base);
-            let right = ensure_grammar(right, rng, ops, funcs, recur, expr_base);
+            let left = ensure_grammar(left, rng, ops, funcs, recur, expr_base, sum);
+            let right = ensure_grammar(right, rng, ops, funcs, recur, expr_base, sum);
             if *op == BinOpKind::Pow {
                 if !ops.contains(&BinOpKind::Pow) {
                     return Node::binop(*rng.choice(ops), left, right);
@@ -767,9 +852,9 @@ pub fn ensure_grammar(
             Node::binop(*op, left, right)
         }
         Node::If(cond, then, otherwise) => {
-            let cond = ensure_grammar(cond, rng, ops, funcs, recur, expr_base);
-            let then = ensure_grammar(then, rng, ops, funcs, recur, expr_base);
-            let otherwise = ensure_grammar(otherwise, rng, ops, funcs, recur, expr_base);
+            let cond = ensure_grammar(cond, rng, ops, funcs, recur, expr_base, sum);
+            let then = ensure_grammar(then, rng, ops, funcs, recur, expr_base, sum);
+            let otherwise = ensure_grammar(otherwise, rng, ops, funcs, recur, expr_base, sum);
             if !if_enabled(ops) {
                 return then;
             }
@@ -781,14 +866,21 @@ pub fn ensure_grammar(
             Node::If(Box::new(cond), Box::new(then), Box::new(otherwise))
         }
         Node::UnOp(name, child) => {
-            let child = ensure_grammar(child, rng, ops, funcs, recur, expr_base);
+            let child = ensure_grammar(child, rng, ops, funcs, recur, expr_base, sum);
             if !funcs.contains(name) {
                 return child;
             }
             Node::UnOp(*name, Box::new(child))
         }
+        Node::Sum(child) => {
+            let child = ensure_grammar(child, rng, ops, funcs, recur, expr_base, sum);
+            if !sum {
+                return child;
+            }
+            Node::Sum(Box::new(child))
+        }
         Node::Neg(child) => {
-            Node::Neg(Box::new(ensure_grammar(child, rng, ops, funcs, recur, expr_base)))
+            Node::Neg(Box::new(ensure_grammar(child, rng, ops, funcs, recur, expr_base, sum)))
         }
         // A disabled feature is repaired, never kept.
         Node::Prev if !recur => Node::Var,
@@ -799,6 +891,7 @@ pub fn ensure_grammar(
 /// Ramped half-and-half initial population: depths cycle 2..=max depth,
 /// alternating full/grow.
 #[must_use]
+#[allow(clippy::fn_params_excessive_bools)] // one bool per grammar chip
 pub fn initial_population(
     rng: &mut impl Rng,
     pop_size: usize,
@@ -809,6 +902,7 @@ pub fn initial_population(
     recur: bool,
     expr_base: bool,
     binet: bool,
+    sum: bool,
 ) -> Vec<Node> {
     let depths: Vec<usize> = (2..=max_depth).collect();
     (0..pop_size)
@@ -824,6 +918,7 @@ pub fn initial_population(
                 recur,
                 expr_base,
                 binet,
+                sum,
             )
         })
         .collect()
@@ -831,6 +926,7 @@ pub fn initial_population(
 
 /// Replace a random subtree with a fresh random one, then repair.
 #[must_use]
+#[allow(clippy::fn_params_excessive_bools)] // one bool per grammar chip
 pub fn subtree_mutation(
     rng: &mut impl Rng,
     tree: &Node,
@@ -841,11 +937,12 @@ pub fn subtree_mutation(
     recur: bool,
     expr_base: bool,
     binet: bool,
+    sum: bool,
 ) -> Node {
     let path = random_path(rng, tree);
     let budget = max_depth.saturating_sub(path.len()).max(1);
     let replacement =
-        random_tree(rng, budget.min(3), true, ops, funcs, specials, recur, expr_base, binet);
+        random_tree(rng, budget.min(3), true, ops, funcs, specials, recur, expr_base, binet, sum);
     let spliced = replace_subtree(tree, &path, replacement);
     repair_splice(&spliced, &path, rng, ops, expr_base)
 }
@@ -930,6 +1027,7 @@ pub fn crossover(
 
 /// Structural jump: wrap the whole tree in a new root operation.
 #[must_use]
+#[allow(clippy::fn_params_excessive_bools)] // one bool per grammar chip
 pub fn root_mutation(
     rng: &mut impl Rng,
     tree: &Node,
@@ -939,6 +1037,7 @@ pub fn root_mutation(
     recur: bool,
     expr_base: bool,
     binet: bool,
+    sum: bool,
 ) -> Node {
     if !funcs.is_empty() && rng.random() < 0.5 {
         return Node::UnOp(*rng.choice(funcs), Box::new(tree.clone()));
@@ -954,7 +1053,7 @@ pub fn root_mutation(
         }
         return Node::binop(op, tree.clone(), Node::Var);
     }
-    let other = random_tree(rng, 2, true, ops, funcs, specials, recur, expr_base, binet);
+    let other = random_tree(rng, 2, true, ops, funcs, specials, recur, expr_base, binet, sum);
     if rng.random() < 0.5 {
         Node::binop(op, tree.clone(), other)
     } else {
@@ -985,8 +1084,18 @@ mod tests {
         let mut rng = StdRng::new(1);
         let ops = ops_all();
         for i in 0..2000 {
-            let tree =
-                random_tree(&mut rng, 2 + i % 5, i % 2 == 0, &ops, &[], &[], false, false, false);
+            let tree = random_tree(
+                &mut rng,
+                2 + i % 5,
+                i % 2 == 0,
+                &ops,
+                &[],
+                &[],
+                false,
+                false,
+                false,
+                false,
+            );
             check_pow(&tree);
         }
     }
@@ -1014,22 +1123,26 @@ mod tests {
         let mut rng = StdRng::new(7);
         let mut seen = false;
         for _ in 0..2000 {
-            let tree = random_tree(&mut rng, 4, true, &BINARY_OPS, &[], &[], true, false, false);
+            let tree =
+                random_tree(&mut rng, 4, true, &BINARY_OPS, &[], &[], true, false, false, false);
             seen |= tree.contains_prev();
         }
         assert!(seen, "recurrence never drew prev");
         let mut rng = StdRng::new(7);
         for _ in 0..2000 {
-            let tree = random_tree(&mut rng, 4, true, &BINARY_OPS, &[], &[], false, false, false);
+            let tree =
+                random_tree(&mut rng, 4, true, &BINARY_OPS, &[], &[], false, false, false, false);
             assert!(!tree.contains_prev());
         }
         // A disabled feature is repaired, not kept.
         let with_prev = Node::binop(BinOpKind::Add, Node::Prev, Node::Var);
         assert!(
-            !ensure_grammar(&with_prev, &mut rng, &BINARY_OPS, &[], false, false).contains_prev()
+            !ensure_grammar(&with_prev, &mut rng, &BINARY_OPS, &[], false, false, false)
+                .contains_prev()
         );
         assert!(
-            ensure_grammar(&with_prev, &mut rng, &BINARY_OPS, &[], true, false).contains_prev()
+            ensure_grammar(&with_prev, &mut rng, &BINARY_OPS, &[], true, false, false)
+                .contains_prev()
         );
     }
 
@@ -1081,13 +1194,24 @@ mod tests {
                 false,
                 false,
                 true,
+                false,
             ));
         }
         assert!(pairs > 0, "the conjugate chip never drew a pair");
         let mut rng = StdRng::new(17);
         for _ in 0..2000 {
-            let tree =
-                random_tree(&mut rng, 5, true, &BINARY_OPS, &funcs, &[], false, false, false);
+            let tree = random_tree(
+                &mut rng,
+                5,
+                true,
+                &BINARY_OPS,
+                &funcs,
+                &[],
+                false,
+                false,
+                false,
+                false,
+            );
             assert_eq!(count(&tree), 0);
         }
     }
@@ -1125,8 +1249,18 @@ mod tests {
         let mut rng = StdRng::new(11);
         let mut compound = 0;
         for i in 0..2000 {
-            let tree =
-                random_tree(&mut rng, 3 + i % 4, true, &ops, &funcs, &[], false, true, false);
+            let tree = random_tree(
+                &mut rng,
+                3 + i % 4,
+                true,
+                &ops,
+                &funcs,
+                &[],
+                false,
+                true,
+                false,
+                false,
+            );
             walk(&tree, &mut compound);
         }
         assert!(compound > 0, "the (expr)^k option never drew a compound constant");
@@ -1139,20 +1273,30 @@ mod tests {
         assert!(matches!(&monster, Node::BinOp(_, left, right)
             if !pow_legal(left, right) && pow_legal_opt(left, right, true)));
         let mut rng = StdRng::new(3);
-        let repaired = ensure_grammar(&monster, &mut rng, &ops, &funcs, false, false);
+        let repaired = ensure_grammar(&monster, &mut rng, &ops, &funcs, false, false, false);
         assert!(
             matches!(&repaired, Node::BinOp(_, _, right) if matches!(**right, Node::Const(_))),
             "off: the exponent is repaired to a constant"
         );
-        let kept = ensure_grammar(&monster, &mut rng, &ops, &funcs, false, true);
+        let kept = ensure_grammar(&monster, &mut rng, &ops, &funcs, false, true, false);
         assert_eq!(kept, monster, "on: a compound constant exponent is kept");
     }
 
     #[test]
     fn random_path_finds_every_node() {
         // path -> subtree round trip for every node index
-        let tree =
-            random_tree(&mut StdRng::new(3), 5, false, &BINARY_OPS, &[], &[], false, false, false);
+        let tree = random_tree(
+            &mut StdRng::new(3),
+            5,
+            false,
+            &BINARY_OPS,
+            &[],
+            &[],
+            false,
+            false,
+            false,
+            false,
+        );
         let mut rng = StdRng::new(5);
         for _ in 0..200 {
             let path = random_path(&mut rng, &tree);
@@ -1230,5 +1374,56 @@ mod tests {
             let _ = b.randbelow(1_000_000); // keep b in step with a
         }
         assert!(differs);
+    }
+
+    #[test]
+    fn sums_are_drawn_only_with_the_chip() {
+        let mut rng = StdRng::new(5);
+        let mut with = 0;
+        for i in 0..200 {
+            let tree = random_tree(
+                &mut rng,
+                5,
+                i % 2 == 0,
+                &BINARY_OPS,
+                &[],
+                &[],
+                false,
+                false,
+                false,
+                true,
+            );
+            if matches!(tree, Node::Sum(_)) {
+                with += 1;
+            }
+        }
+        assert!(with > 0, "the sum chip never drew a sum");
+        let mut rng = StdRng::new(5);
+        for i in 0..200 {
+            let tree = random_tree(
+                &mut rng,
+                5,
+                i % 2 == 0,
+                &BINARY_OPS,
+                &[],
+                &[],
+                false,
+                false,
+                false,
+                false,
+            );
+            assert!(!matches!(tree, Node::Sum(_)), "sum appeared without the chip");
+        }
+        // ensure_grammar strips a sum when the chip is off and keeps it on.
+        let mut rng = StdRng::new(1);
+        let tree = Node::Sum(Box::new(Node::Var));
+        assert!(matches!(
+            ensure_grammar(&tree, &mut rng, &BINARY_OPS, &[], false, false, true),
+            Node::Sum(_)
+        ));
+        assert!(matches!(
+            ensure_grammar(&tree, &mut rng, &BINARY_OPS, &[], false, false, false),
+            Node::Var
+        ));
     }
 }

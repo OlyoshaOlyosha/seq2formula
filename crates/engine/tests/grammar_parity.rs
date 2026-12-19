@@ -51,7 +51,7 @@ fn random_trees_and_simplify_match_python() {
             let depth = case["depth"].as_u64().unwrap() as usize;
             let grow = case["method"].as_str().unwrap() == "grow";
             let tree = random_tree(
-                &mut rng, depth, grow, &op_set, &func_set, &specials, false, false, false,
+                &mut rng, depth, grow, &op_set, &func_set, &specials, false, false, false, false,
             );
             assert_eq!(tree, node(&case["tree"]), "{name}: tree {i} differs from Python");
             assert_eq!(tree.size(), case["size"].as_u64().unwrap() as usize);
@@ -82,7 +82,7 @@ fn mutators_match_python() {
             let depth = case["depth"].as_u64().unwrap() as usize;
             let grow = case["method"].as_str().unwrap() == "grow";
             let _ = random_tree(
-                &mut rng, depth, grow, &op_set, &func_set, &specials, false, false, false,
+                &mut rng, depth, grow, &op_set, &func_set, &specials, false, false, false, false,
             );
         }
         for (i, case) in set["mutated"].as_array().unwrap().iter().enumerate() {
@@ -100,12 +100,13 @@ fn mutators_match_python() {
                     false,
                     false,
                     false,
+                    false,
                 ),
                 "shrink_mutation" => shrink_mutation(&mut rng, &tree, &specials),
                 other => panic!("unknown mutator {other}"),
             };
             assert_eq!(out, node(&case["out"]), "{name}: {op} {i} differs from Python");
-            let repaired = ensure_grammar(&out, &mut rng, &op_set, &func_set, false, false);
+            let repaired = ensure_grammar(&out, &mut rng, &op_set, &func_set, false, false, false);
             assert_eq!(
                 repaired,
                 node(&case["repaired"]),
@@ -124,8 +125,9 @@ fn initial_population_matches_python() {
         let func_set = funcs(set["funcs"].as_array().unwrap());
         let specials = floats(set["specials"].as_array().unwrap());
         let mut rng = PyRng::new(99);
-        let pop =
-            initial_population(&mut rng, 20, 6, &op_set, &func_set, &specials, false, false, false);
+        let pop = initial_population(
+            &mut rng, 20, 6, &op_set, &func_set, &specials, false, false, false, false,
+        );
         let expected: Vec<Node> = set["population"].as_array().unwrap().iter().map(node).collect();
         assert_eq!(pop, expected, "{name}: initial_population differs from Python");
     }
@@ -155,6 +157,7 @@ fn hundred_thousand_trees_keep_the_invariants() {
                 ops,
                 funcs,
                 specials,
+                false,
                 false,
                 false,
                 false,
@@ -224,6 +227,7 @@ fn bench_generation() {
             &ops,
             &funcs,
             &specials,
+            false,
             false,
             false,
             false,
