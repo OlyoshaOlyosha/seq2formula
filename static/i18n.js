@@ -42,6 +42,16 @@
     t(text, ...args) {
       let out = (api.lang !== "en" && map[text]) || text;
       if (args.length) {
+        // A translation may inline plural variants as {one|few|many} (or
+        // {singular|plural}): the group is picked by the first number.
+        if (out.includes("|")) {
+          const n = args.find((a) => typeof a === "number");
+          out = out.replace(/\{([^{}]*\|[^{}]*)\}/g, (m, forms) => {
+            const list = forms.split("|");
+            // No number to count: the "many" form is the safe default.
+            return n === undefined ? list[list.length - 1] : plural(n, list);
+          });
+        }
         out = out.replace(/\{(\d+)\}/g, (m, i) =>
           args[Number(i)] !== undefined ? String(args[Number(i)]) : m);
       }
@@ -56,6 +66,17 @@
   };
 
   let map = {};     // en text -> translated text ({} for en)
+
+  // Russian plural rule (one|few|many); two forms mean singular|plural.
+  function plural(n, forms) {
+    if (forms.length === 2) return n === 1 ? forms[0] : forms[1];
+    const abs = Math.abs(n);
+    const i = Math.floor(abs);
+    if (abs !== i) return forms[1];        // 1.5 поколения
+    if (i % 10 === 1 && i % 100 !== 11) return forms[0];
+    if (i % 10 >= 2 && i % 10 <= 4 && !(i % 100 >= 12 && i % 100 <= 14)) return forms[1];
+    return forms[2];
+  }
 
   async function load() {
     const lang = detect();
