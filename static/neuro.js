@@ -362,6 +362,11 @@ async function loadPuzzles() {
     sel.appendChild(opt);
   }
   sel.onchange = () => { $("termsInput").value = sel.value; };
+  // Start with the first library puzzle selected, like the search tab.
+  if (!$("termsInput").value.trim() && sel.options.length > 1) {
+    sel.selectedIndex = 1;
+    $("termsInput").value = sel.value;
+  }
 }
 
 /* ---------- speed / gps sampler ---------- */

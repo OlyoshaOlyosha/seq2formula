@@ -234,6 +234,7 @@
           <div class="kpi" data-tip="The actual search speed and the current run's duration">
             <span class="kpi-label">Speed / time</span><span class="kpi-value num kpi-small" id="kpiSpeedTime">—</span></div>
         </div>
+        <div class="cards-flow">
         <div class="chart-card">
           <div class="chart-head"><h3 class="chart-title">Fitness by generation</h3></div>
           <div class="chart" id="chartFitness"></div>
@@ -280,6 +281,7 @@
         <div class="race-card">
           <div class="chart-head"><h3 class="chart-title">Search log</h3></div>
           <ul class="race-log" id="raceLog"></ul>
+        </div>
         </div>
       </div>
     </section>
@@ -443,6 +445,7 @@
             <div class="kpi" data-tip="The actual search speed and the current run's duration">
               <span class="kpi-label">Speed / time</span><span class="kpi-value num kpi-small" id="curveSpeedTime">—</span></div>
           </div>
+          <div class="cards-flow">
           <div class="chart-card">
             <div class="chart-head"><h3 class="chart-title">Fitness by generation</h3></div>
             <div class="chart" id="chartCurveFitness"></div>
@@ -488,6 +491,7 @@
               </table>
             </div>
           </div>
+          </div>
         </div>
       </section>
     </div>
@@ -502,6 +506,10 @@
         <thead><tr><th>Date</th><th>Formulas</th><th class="num">Error</th><th class="num">Generations</th><th class="num">Time</th></tr></thead>
         <tbody id="curveRows"></tbody>
       </table>
+      </div>
+      <div id="curvePreview" class="plot-popover" hidden>
+        <canvas id="curvePreviewCanvas" width="200" height="200"></canvas>
+        <div class="plot-caption" id="curvePreviewCaption"></div>
       </div>
     </section>
   </section>

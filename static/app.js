@@ -1115,6 +1115,46 @@ function entryStrokes(entry) {
   return [entry.points || []];
 }
 
+/* Hover preview for the curve gallery: the target drawing of a row. */
+function bindCurvePreview(row, entry) {
+  const pop = $("curvePreview");
+  const canvas = $("curvePreviewCanvas");
+  if (!pop || !canvas) return;
+  const ctx = canvas.getContext("2d");
+  const place = (evt) => {
+    const pad = 14;
+    let x = evt.clientX + pad;
+    let y = evt.clientY + pad;
+    if (x + pop.offsetWidth > window.innerWidth - 8) x = evt.clientX - pop.offsetWidth - pad;
+    if (y + pop.offsetHeight > window.innerHeight - 8) y = evt.clientY - pop.offsetHeight - pad;
+    pop.style.left = x + "px";
+    pop.style.top = y + "px";
+  };
+  row.addEventListener("mouseenter", (evt) => {
+    const W = canvas.width, H = canvas.height;
+    ctx.clearRect(0, 0, W, H);
+    ctx.strokeStyle = CHART_COLORS.grid;
+    ctx.lineWidth = 1;
+    ctx.strokeRect(0.5, 0.5, W - 1, H - 1);
+    ctx.strokeStyle = CHART_COLORS.accent;
+    ctx.lineWidth = 2;
+    ctx.lineJoin = "round";
+    for (const stroke of entryStrokes(entry)) {
+      const pts = stroke.map((p) => Array.isArray(p) ? [p[0], p[1]] : [p.x, p.y]);
+      if (pts.length < 2) continue;
+      ctx.beginPath();
+      ctx.moveTo(pts[0][0] * W, pts[0][1] * H);
+      for (const [px, py] of pts.slice(1)) ctx.lineTo(px * W, py * H);
+      ctx.stroke();
+    }
+    $("curvePreviewCaption").textContent = entry.preset || "";
+    pop.hidden = false;
+    place(evt);
+  });
+  row.addEventListener("mousemove", place);
+  row.addEventListener("mouseleave", () => { pop.hidden = true; });
+}
+
 function astList(ast) {
   return Array.isArray(ast) ? ast : [ast];
 }
@@ -1976,6 +2016,7 @@ async function loadCurves() {
       drawCurveCanvas();
       syncCurveUI();
     });
+    bindCurvePreview(tr, c);
 
     addCell(tr, "td", fmtWhen(c.ts));
 
@@ -2081,9 +2122,10 @@ async function loadPuzzles() {
   PUZZLE_CACHE = data.puzzles;
   // Start with something selected: the simplest library sequence, unless
   // the user already typed one (a stored last sequence was restored above).
-  if (!$("seqInput").value.trim() && PUZZLE_CACHE.length) {
-    const simplest = PUZZLE_CACHE.reduce((a, b) => (b.tier < a.tier ? b : a));
-    $("seqInput").value = simplest.terms.map(String).join(" ");
+  let defaultPuzzle = null;
+  if (!$("seqInput").value.trim() && !$("puzzleSelect").value && PUZZLE_CACHE.length) {
+    defaultPuzzle = PUZZLE_CACHE.reduce((a, b) => (b.tier < a.tier ? b : a));
+    $("seqInput").value = defaultPuzzle.terms.map(String).join(" ");
   }
   const countHint = $("puzzleCountHint");
   if (countHint) {
@@ -2243,6 +2285,10 @@ async function loadPuzzles() {
       markPuzzle(p);
     }
     state.pendingPuzzleRestore = "";
+  }
+  if (defaultPuzzle) {
+    select.value = defaultPuzzle.id;
+    markPuzzle(defaultPuzzle);
   }
   updatePuzzleLabel();
   updateOpsHint();
@@ -3689,6 +3735,14 @@ function bindControls() {
     });
     presetRow.appendChild(btn);
   }
+  // Start with a shape on the canvas too, like the search tab starts with a
+  // sequence: the first (simplest) preset, unless something was restored.
+  if (!state.curveStrokes.length && CURVE_PRESETS.length) {
+    const preset = CURVE_PRESETS[0];
+    state.curveStrokes = [preset.pts.map((p) => ({ ...p }))];
+    state.curvePreset = preset.name;
+    drawCurveCanvas();
+  }
   $("bestFormula").addEventListener("click", copyBestFormula);
   $("bestFormula").addEventListener("keydown", (e) => {
     if (e.key === "Enter" || e.key === " ") {
@@ -4057,6 +4111,8 @@ function initCollapsibleCards() {
       if (persist && !collapsed) resizeCharts();
     };
     btn.addEventListener("click", () => apply(!card.classList.contains("collapsed"), true));
+    title.classList.add("clickable-head");
+    title.addEventListener("click", () => apply(!card.classList.contains("collapsed"), true));
     head.appendChild(btn);
     apply(read()[key] === true, false);
   });

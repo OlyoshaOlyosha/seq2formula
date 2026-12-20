@@ -658,6 +658,21 @@ input[type="range"] {
   gap: var(--gap);
 }
 
+/* The cards below the hero flow in two columns instead of a grid: a folded
+   card then lets its neighbours move up, which a grid row cannot do. */
+.cards-flow {
+  grid-column: 1 / -1;
+  columns: 2;
+  column-gap: var(--gap);
+}
+
+.cards-flow > * {
+  break-inside: avoid;
+  margin: 0 0 var(--gap);
+}
+
+.clickable-head { cursor: pointer; }
+
 .formula-hero {
   grid-column: 1 / -1;
   background: var(--accent-tint);
@@ -1315,6 +1330,7 @@ button.stats-tier:focus-visible {
   .run-form { grid-template-columns: 1fr; align-items: stretch; }
 
   .live-grid { grid-template-columns: 1fr; }
+  .cards-flow { columns: 1; }
   .kpi-strip { grid-template-columns: repeat(3, 1fr); }
   .kpi:nth-child(3n+1) { border-left: none; }
   .kpi:nth-child(n+4) { border-top: 1px solid var(--rule); }
