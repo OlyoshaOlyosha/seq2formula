@@ -3793,14 +3793,14 @@ function bindControls() {
     $("opsSummary").textContent = labels.join(" ");
   };
   const setOpsOpen = (open) => {
-    $("opsRow").classList.toggle("collapsed", !open);
+    $("opsRow").classList.toggle("ops-collapsed", !open);
     $("opsToggle").setAttribute("aria-expanded", String(open));
     $("opsSummary").hidden = open;
     if (!open) renderOpsSummary();
     localStorage.setItem("seq2formula_ops_open", open ? "1" : "0");
   };
   $("opsToggle").addEventListener("click", () =>
-    setOpsOpen($("opsRow").classList.contains("collapsed")));
+    setOpsOpen($("opsRow").classList.contains("ops-collapsed")));
   setOpsOpen(localStorage.getItem("seq2formula_ops_open") !== "0");
 
   // Secondary run settings (seed, speed, size) behind one "More" button.

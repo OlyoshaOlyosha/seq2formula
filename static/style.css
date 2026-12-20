@@ -478,9 +478,10 @@ body {
 }
 .ops-toggle:hover { color: var(--foreground); }
 .ops-chevron { width: 14px; height: 14px; transition: transform 0.15s ease; }
-#opsRow.collapsed .ops-chevron { transform: rotate(-90deg); }
+#opsRow.ops-collapsed .ops-chevron { transform: rotate(-90deg); }
 .ops-summary { color: var(--muted); font-size: var(--fs-small); }
-#opsRow.collapsed .ops-groups { display: none; }
+#opsRow.ops-collapsed .ops-groups { display: none; }
+#opsRow.ops-collapsed .ops-hint { display: none; }
 
 .more-fields {
   display: flex;
@@ -984,7 +985,7 @@ button.stats-tier:focus-visible {
   content: attr(data-tip);
   position: absolute;
   bottom: calc(100% + 6px);
-  left: 0;
+  right: 0;
   z-index: 20;
   background: var(--raised);
   border: 1px solid var(--control);

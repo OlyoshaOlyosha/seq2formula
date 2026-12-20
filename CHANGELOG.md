@@ -12,6 +12,11 @@ All notable changes to this project are documented here. Format based on
 - The min/max formula size fields moved out of the Settings tab into that slider.
 - The neuro page uses the dashboard shell: the same header and section tabs (it is a tab now, not a separate layout), and tabs are deep-linkable (`/#results` and friends).
 - The reference-formula and target-formula fields share a row instead of stretching across it.
+- Chip toggles apply immediately, even mid-run, instead of on the next Continue; the speed and formula-size sliders sit in the visible controls row, and More keeps only the seed and the resume checkbox.
+- Chart, terms and log cards fold to their title with a chevron, and the choice is remembered per tab.
+
+### Fixed
+- A collapsed operations panel stays visible as one header line with the active chips, so it can always be expanded again; the statistics tooltips no longer widen the page, and the page declares no favicon request.
 
 ## v2.5.0 - 2026-12-19
 
