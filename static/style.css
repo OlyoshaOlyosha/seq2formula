@@ -444,21 +444,21 @@ body {
 
 .ops-row {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  flex-wrap: wrap;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 10px;
   margin-top: 12px;
   padding-top: 12px;
   border-top: 1px solid var(--rule);
 }
 
 .ops-label {
-  font-size: var(--fs-small);
+  font-size: var(--fs-body);
   color: var(--muted);
   display: inline-flex;
-  flex-direction: column;
-  gap: 2px;
+  align-items: baseline;
+  gap: 10px;
+  flex-wrap: wrap;
 }
 
 .ops-hint { color: var(--faint); font-size: var(--fs-small); font-weight: 400; }
@@ -473,13 +473,13 @@ body {
   background: none;
   color: var(--muted);
   font: inherit;
-  font-size: var(--fs-small);
+  font-size: var(--fs-body);
   cursor: pointer;
 }
 .ops-toggle:hover { color: var(--foreground); }
 .ops-chevron { width: 14px; height: 14px; transition: transform 0.15s ease; }
 #opsRow.ops-collapsed .ops-chevron { transform: rotate(-90deg); }
-.ops-summary { color: var(--muted); font-size: var(--fs-small); }
+.ops-summary { color: var(--muted); font-size: var(--fs-body); }
 #opsRow.ops-collapsed .ops-groups { display: none; }
 #opsRow.ops-collapsed .ops-hint { display: none; }
 
@@ -501,7 +501,7 @@ body {
 .ops-groups {
   display: flex;
   flex-direction: column;
-  align-items: flex-end;
+  align-items: flex-start;
   gap: 8px;
   flex-wrap: wrap;
 }
@@ -511,7 +511,6 @@ body {
   align-items: center;
   gap: 10px;
   flex-wrap: wrap;
-  justify-content: flex-end;
 }
 
 .ops-group-name {
@@ -520,8 +519,8 @@ body {
   letter-spacing: 0.04em;
   text-transform: uppercase;
   flex: none;
-  min-width: 118px;
-  text-align: right;
+  min-width: 110px;
+  text-align: left;
 }
 .clickable-group {
   cursor: pointer;

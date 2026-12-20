@@ -14,6 +14,7 @@ All notable changes to this project are documented here. Format based on
 - The reference-formula and target-formula fields share a row instead of stretching across it.
 - Chip toggles apply immediately, even mid-run, instead of on the next Continue; the speed and formula-size sliders sit in the visible controls row, and More keeps only the seed and the resume checkbox.
 - Chart, terms and log cards fold to their title with a chevron, and the choice is remembered per tab.
+- The operations panel is left-aligned (group names before their chips), its header is full-size text, and the folded summary reads "Active: <chips>" instead of a bare symbol list.
 
 ### Fixed
 - A collapsed operations panel stays visible as one header line with the active chips, so it can always be expanded again; the statistics tooltips no longer widen the page, and the page declares no favicon request.

@@ -3786,11 +3786,14 @@ function bindControls() {
   $("setNotifyVolume").addEventListener("change", saveSettings);
 
   // Formula operations: collapsible; the collapsed state is remembered.
+  // The summary names what is on, so the folded row still says something.
   const renderOpsSummary = () => {
     const labels = [...document.querySelectorAll("#opsRow .op-chip")]
       .filter((c) => c.getAttribute("aria-pressed") === "true")
       .map((c) => c.textContent.trim());
-    $("opsSummary").textContent = labels.join(" ");
+    $("opsSummary").textContent = labels.length
+      ? `${i18n.t("Active")}: ${labels.join(" ")}`
+      : i18n.t("nothing enabled");
   };
   const setOpsOpen = (open) => {
     $("opsRow").classList.toggle("ops-collapsed", !open);
