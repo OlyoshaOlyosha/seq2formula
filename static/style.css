@@ -478,10 +478,10 @@ body {
 }
 .ops-toggle:hover { color: var(--foreground); }
 .ops-chevron { width: 14px; height: 14px; transition: transform 0.15s ease; }
-#opsRow.ops-collapsed .ops-chevron { transform: rotate(-90deg); }
+.ops-row.ops-collapsed .ops-chevron { transform: rotate(-90deg); }
 .ops-summary { color: var(--muted); font-size: var(--fs-body); }
-#opsRow.ops-collapsed .ops-groups { display: none; }
-#opsRow.ops-collapsed .ops-hint { display: none; }
+.ops-row.ops-collapsed .ops-groups { display: none; }
+.ops-row.ops-collapsed .ops-hint { display: none; }
 
 .more-fields {
   display: flex;
@@ -1425,10 +1425,17 @@ button.stats-tier:focus-visible {
 
 .curve-canvas-wrap { margin-bottom: 12px; }
 
+/* One height for every control in a row: buttons, inputs and selects
+   lined up with each other instead of ragged. */
+.control-group { align-items: center; }
+.control-group .btn,
+.control-group .input,
+.control-group select { height: 36px; box-sizing: border-box; }
+
 #curveCanvas {
   display: block;
   width: 100%;
-  max-width: 460px;
+  max-width: min(460px, 100%);
   aspect-ratio: 1;
   background: var(--ground);
   border: 1px solid var(--border);
@@ -1450,7 +1457,6 @@ button.stats-tier:focus-visible {
 
 @media (max-width: 1100px) {
   .curves-grid { grid-template-columns: 1fr; }
-  #curveCanvas { max-width: 100%; }
 }
 
 #curveCanvas.locked { cursor: not-allowed; }
@@ -1463,8 +1469,37 @@ button.stats-tier:focus-visible {
   margin-bottom: 10px;
 }
 .preset-row .ops-label { margin-right: 4px; }
+.preset-ops { gap: 10px; }
+.preset-ops .shape-library { flex: 1 1 auto; }
+.preset-ops.ops-collapsed #presetRow { display: none; }
+.preset-my {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  column-gap: 8px;
+  row-gap: 6px;
+}
+.preset-my .ops-label { white-space: nowrap; }
+.preset-actions { grid-column: 1 / -1; display: flex; gap: 6px; align-items: center; }
+.preset-actions input { flex: 1 1 auto; min-width: 0; }
+.info-tip {
+  width: 18px;
+  height: 18px;
+  margin-left: 6px;
+  border-radius: 50%;
+  border: 1px solid var(--control);
+  background: none;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1;
+  cursor: help;
+  flex: none;
+}
+.info-tip:hover, .info-tip:focus-visible { color: var(--foreground); border-color: var(--muted); }
+.draw-hint { display: none; }
+.draw-hint.show { display: block; }
 .preset-btn { padding: 4px 10px; font-size: 13px; }
-.shape-library { gap: 8px; }
+.shape-library { display: flex; flex-wrap: wrap; gap: 8px; }
 .shape-card {
   display: flex;
   flex-direction: column;

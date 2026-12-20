@@ -293,29 +293,41 @@
       <section class="panel curve-draw-panel" aria-label="Drawing the target">
         <div class="panel-head">
           <h2 class="panel-title">Drawing</h2>
+          <button type="button" class="info-tip" id="drawHelpBtn" aria-describedby="drawHint"
+                  aria-label="How to draw" title="How to draw">?</button>
           <span class="head-right"><span class="chip" id="curveChip">no run</span></span>
         </div>
-        <p class="field-hint">Press and drag — the stroke becomes the target's points.
+        <p class="field-hint draw-hint" id="drawHint">Press and drag — the stroke becomes the target's points.
           Every new press starts a separate stroke (up to 12), each with
           its own pair of formulas x(t), y(t). A single click places a
           point. Grey dots — your target, indigo lines — the best curves.</p>
-        <div class="preset-row shape-library" id="presetRow" role="group" aria-label="Ready-made shapes">
-          <span class="ops-label">Presets</span>
-          <!-- preset cards are built by JS from CURVE_PRESETS -->
+        <div class="ops-row preset-ops" id="presetOpsRow">
+          <span class="ops-label">
+            <button type="button" class="ops-toggle" id="presetOpsToggle" aria-expanded="true" aria-controls="presetRow">
+              <svg class="icon ops-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+              Presets
+            </button>
+            <span class="ops-summary num" id="presetOpsSummary" hidden></span>
+          </span>
+          <div class="shape-library" id="presetRow" role="group" aria-label="Ready-made shapes">
+            <!-- preset cards are built by JS from CURVE_PRESETS -->
+          </div>
         </div>
-        <div class="preset-row" role="group" aria-label="My shapes">
+        <div class="preset-row preset-my" role="group" aria-label="My shapes">
           <span class="ops-label">My shapes</span>
           <select id="curveMySel" class="input puzzle-filter-select"
                   title="Saved drawings (stored on the server, available in any browser)">
             <option value="">— load a shape —</option>
           </select>
-          <input type="text" id="curveSaveName" class="input seed-field"
-                 maxlength="60" placeholder="shape name" autocomplete="off"
-                 title="What to call the drawing when saving"
-                 aria-label="Name of the shape being saved">
-          <button class="btn" id="curveSaveBtn" title="Save the current drawing to the server">Save</button>
-          <button class="btn" id="curveDelBtn" disabled
-                  title="Delete the selected drawing from the server">Delete</button>
+          <div class="preset-actions">
+            <input type="text" id="curveSaveName" class="input seed-field"
+                   maxlength="60" placeholder="shape name" autocomplete="off"
+                   title="What to call the drawing when saving"
+                   aria-label="Name of the shape being saved">
+            <button class="btn" id="curveSaveBtn" title="Save the current drawing to the server">Save</button>
+            <button class="btn" id="curveDelBtn" disabled
+                    title="Delete the selected drawing from the server">Delete</button>
+          </div>
         </div>
         <div class="curve-canvas-wrap">
           <canvas id="curveCanvas" width="800" height="800"
@@ -360,9 +372,15 @@
                    title="Empty — a new random seed; a number — a reproducible run">
           </label>
         </div>
-        <div class="ops-row ops-row-compact" role="group" aria-label="Operations for curves">
-          <span class="ops-label">Formula operations</span>
-          <div class="ops-groups">
+        <div class="ops-row ops-row-compact" id="curveOpsRow" role="group" aria-label="Operations for curves">
+          <span class="ops-label">
+            <button type="button" class="ops-toggle" id="curveOpsToggle" aria-expanded="true" aria-controls="curveOpsBody">
+              <svg class="icon ops-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+              Formula operations
+            </button>
+            <span class="ops-summary num" id="curveOpsSummary" hidden></span>
+          </span>
+          <div class="ops-groups" id="curveOpsBody">
             <div class="ops-group">
               <span class="ops-group-name clickable-group" role="button" tabindex="0" title="Toggle all basic">Basic</span>
               <div class="op-chips">

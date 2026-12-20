@@ -3900,26 +3900,44 @@ function bindControls() {
   });
   $("setNotifyVolume").addEventListener("change", saveSettings);
 
-  // Formula operations: collapsible; the collapsed state is remembered.
-  // The summary names what is on, so the folded row still says something.
-  const renderOpsSummary = () => {
-    const labels = [...document.querySelectorAll("#opsRow .op-chip")]
+  // Collapsible rows (formula operations, curve operations, presets):
+  // the folded header keeps a one-line summary and the state is
+  // remembered. The summary names what is on, so a folded row still says
+  // something.
+  const chipSummary = (rowSel) => {
+    const labels = [...document.querySelectorAll(`${rowSel} .op-chip`)]
       .filter((c) => c.getAttribute("aria-pressed") === "true")
       .map((c) => c.textContent.trim());
-    $("opsSummary").textContent = labels.length
+    return labels.length
       ? `${i18n.t("Active")}: ${labels.join(" ")}`
       : i18n.t("nothing enabled");
   };
-  const setOpsOpen = (open) => {
-    $("opsRow").classList.toggle("ops-collapsed", !open);
-    $("opsToggle").setAttribute("aria-expanded", String(open));
-    $("opsSummary").hidden = open;
-    if (!open) renderOpsSummary();
-    localStorage.setItem("seq2formula_ops_open", open ? "1" : "0");
+  const initOpsFold = (row, toggle, summary, key, render) => {
+    const renderSummary = () => { $(summary).textContent = render(); };
+    const setOpen = (open) => {
+      $(row).classList.toggle("ops-collapsed", !open);
+      $(toggle).setAttribute("aria-expanded", String(open));
+      $(summary).hidden = open;
+      if (!open) renderSummary();
+      localStorage.setItem(key, open ? "1" : "0");
+    };
+    $(toggle).addEventListener("click", () => setOpen($(row).classList.contains("ops-collapsed")));
+    setOpen(localStorage.getItem(key) !== "0");
+    return renderSummary;
   };
-  $("opsToggle").addEventListener("click", () =>
-    setOpsOpen($("opsRow").classList.contains("ops-collapsed")));
-  setOpsOpen(localStorage.getItem("seq2formula_ops_open") !== "0");
+  const renderOpsSummary = initOpsFold("opsRow", "opsToggle", "opsSummary",
+    "seq2formula_ops_open", () => chipSummary("#opsRow"));
+  initOpsFold("curveOpsRow", "curveOpsToggle", "curveOpsSummary",
+    "seq2formula_curve_ops_open", () => chipSummary("#curveOpsRow"));
+  initOpsFold("presetOpsRow", "presetOpsToggle", "presetOpsSummary",
+    "seq2formula_presets_open", () => i18n.t("{0} shapes", CURVE_PRESETS.length));
+
+  // Drawing help: the long hint shows on hover or focus of the "?".
+  const showDrawHint = (show) => $("drawHint").classList.toggle("show", show);
+  ["mouseenter", "focus"].forEach((ev) =>
+    $("drawHelpBtn").addEventListener(ev, () => showDrawHint(true)));
+  ["mouseleave", "blur"].forEach((ev) =>
+    $("drawHelpBtn").addEventListener(ev, () => showDrawHint(false)));
 
   // Secondary run settings (seed, speed, size) behind one "More" button.
   const setMoreOpen = (open) => {
