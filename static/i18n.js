@@ -63,6 +63,9 @@
       location.reload();
     },
     apply,
+    // read-only view of the active locale map, for reverse lookups
+    // (e.g. matching a stored Russian preset name to its English key)
+    get map() { return map; },
   };
 
   let map = {};     // en text -> translated text ({} for en)

@@ -2883,11 +2883,16 @@ async function loadShapes() {
   const rows = $("shapeRows");
   rows.innerHTML = "";
   const best = {};
+  // Old runs stored the preset by its Russian name: map those back so a
+  // saved curve still lands under its preset row.
+  const alias = {};
+  for (const [en, ru] of Object.entries(i18n.map || {})) alias[ru] = en;
   for (const c of data.curves) {
     if (!c.preset) continue;
-    const current = best[c.preset];
+    const name = alias[c.preset] || c.preset;
+    const current = best[name];
     if (!current || (c.error !== null && c.error < current.error)) {
-      best[c.preset] = c;
+      best[name] = c;
     }
   }
   for (const preset of CURVE_PRESETS) {
