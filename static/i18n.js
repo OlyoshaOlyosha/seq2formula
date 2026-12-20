@@ -85,8 +85,16 @@
       try {
         const res = await fetch(`/static/_locales/${lang}/messages.json`);
         map = await res.json();
+        try {
+          localStorage.setItem(`i18n_cache_${lang}`, JSON.stringify(map));
+        } catch (e) { /* quota full: the cache is only a fallback */ }
       } catch (e) {
-        map = {};
+        // The server may be down: keep the UI translated from the last copy.
+        try {
+          map = JSON.parse(localStorage.getItem(`i18n_cache_${lang}`) || "{}");
+        } catch (e2) {
+          map = {};
+        }
         console.error("i18n: failed to load locale", e);
       }
     }

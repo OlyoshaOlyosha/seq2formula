@@ -2079,6 +2079,12 @@ async function loadPuzzles() {
   setTimeout(() => { if (window.i18n && i18n.lang !== "en") i18n.apply(); }, 500);
   const data = await api("/api/puzzles");
   PUZZLE_CACHE = data.puzzles;
+  // Start with something selected: the simplest library sequence, unless
+  // the user already typed one (a stored last sequence was restored above).
+  if (!$("seqInput").value.trim() && PUZZLE_CACHE.length) {
+    const simplest = PUZZLE_CACHE.reduce((a, b) => (b.tier < a.tier ? b : a));
+    $("seqInput").value = simplest.terms.map(String).join(" ");
+  }
   const countHint = $("puzzleCountHint");
   if (countHint) {
     const levels = new Set(PUZZLE_CACHE.map((p) => p.tier)).size;
