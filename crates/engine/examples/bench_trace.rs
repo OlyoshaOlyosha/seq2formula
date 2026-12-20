@@ -104,6 +104,8 @@ fn run(p: &Value) -> Row {
             migration_interval: env_f64("MIGRATION").unwrap_or(0.0) as u64,
             round_consts: std::env::var("ROUND").is_ok_and(|v| v == "1"),
             map_elites: std::env::var("MAP").is_ok_and(|v| v == "1"),
+            min_size: env_f64("MINSIZE").unwrap_or(0.0) as usize,
+            max_size: env_f64("MAXSIZE").unwrap_or(0.0) as usize,
             ..GPConfig::default()
         };
         let mut eng = Portfolio::new(

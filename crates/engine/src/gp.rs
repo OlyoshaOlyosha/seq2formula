@@ -123,6 +123,11 @@ pub struct GPConfig {
     /// Keep an archive of the best individual per (size, error) niche and
     /// re-inject its elites into the offspring. Off by default.
     pub map_elites: bool,
+    /// Smallest formula size a candidate may have; 0 = no minimum. Trees
+    /// outside the bounds are never solutions and never parents.
+    pub min_size: usize,
+    /// Largest formula size a candidate may have; 0 = no maximum.
+    pub max_size: usize,
 }
 
 impl Default for GPConfig {
@@ -159,6 +164,8 @@ impl Default for GPConfig {
             functional: None,
             adaptive_rates: false,
             map_elites: false,
+            min_size: 0,
+            max_size: 0,
         }
     }
 }
@@ -488,6 +495,22 @@ impl<R: Rng> GPEngine<R> {
             .collect();
         mark(&mut self.timings, "score", &mut phase);
 
+        // Hard size bounds: a candidate outside them is neither a solution
+        // nor a parent, and it never becomes the displayed best.
+        let (min_size, max_size) = (self.cfg.min_size, self.cfg.max_size);
+        let in_bounds: Vec<bool> = scored
+            .iter()
+            .map(|(_, sc)| sc.size >= min_size && (max_size == 0 || sc.size <= max_size))
+            .collect();
+        if in_bounds.iter().any(|ok| !ok) {
+            for ((_, sc), ok) in scored.iter_mut().zip(&in_bounds) {
+                if !ok {
+                    sc.fitness = INVALID_FITNESS;
+                    sc.exact = false;
+                }
+            }
+        }
+
         // One rounded key per individual, reused by the stats and by the
         // clone grouping below (rounding is the expensive part of both).
         let keys: Vec<Option<Vec<u64>>> = scored
@@ -519,7 +542,7 @@ impl<R: Rng> GPEngine<R> {
         let mut true_best_score = scored[0].1.clone();
         let mut true_best_idx = 0;
         for (i, (node, sc)) in scored.iter().enumerate() {
-            if sc.values.is_some() && sc.error < true_best_error {
+            if in_bounds[i] && sc.values.is_some() && sc.error < true_best_error {
                 true_best_error = sc.error;
                 true_best_node = node.clone();
                 true_best_score = sc.clone();
@@ -1436,6 +1459,41 @@ mod tests {
             });
         }
         drop(head);
+    }
+
+    #[test]
+    fn size_bounds_block_trivial_solutions() {
+        // The constant 5 exactly matches a constant target, but the
+        // minimum size keeps it out: only a bigger formula may solve.
+        let cfg = GPConfig {
+            population: 60,
+            seed: Some(1),
+            min_size: 4,
+            max_generations: 30,
+            ..GPConfig::default()
+        };
+        let mut eng = GPEngine::new(vec![5.0; 5], cfg);
+        for _ in 0..30 {
+            eng.step();
+        }
+        assert!(eng.shortest_exact.as_ref().is_none_or(|b| b.score.size >= 4));
+    }
+
+    #[test]
+    fn max_size_caps_the_best_formula() {
+        let cfg = GPConfig {
+            population: 60,
+            seed: Some(2),
+            max_size: 5,
+            max_generations: 20,
+            ..GPConfig::default()
+        };
+        let mut eng = GPEngine::new(vec![1.0, 2.0, 4.0, 8.0, 16.0], cfg);
+        for _ in 0..20 {
+            eng.step();
+        }
+        let best = eng.best_ever.as_ref().expect("a best after 20 generations");
+        assert!(best.score.size <= 5);
     }
 
     #[test]
