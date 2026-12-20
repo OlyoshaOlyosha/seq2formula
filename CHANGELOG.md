@@ -3,6 +3,14 @@
 All notable changes to this project are documented here. Format based on
 [Keep a Changelog](https://keepachangelog.com); versions follow semver.
 
+## Unreleased
+
+### Added
+- A two-thumb "Formula size" slider in the search controls (the extremes mean no bound) sets the minimum and maximum formula size for the next run.
+
+### Changed
+- The min/max formula size fields moved out of the Settings tab into that slider.
+
 ## v2.5.0 - 2026-12-19
 
 ### Added

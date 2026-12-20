@@ -3266,8 +3266,6 @@ const RESULT_META = {
 const SETTING_FIELDS = [
   ["setPopulation", "population", "number"],
   ["setPortfolio", "portfolio", "number"],
-  ["setMinSize", "min_size", "number"],
-  ["setMaxSize", "max_size", "number"],
   ["setMaxGenerations", "max_generations", "number"],
   ["setSpeedMax", "speed_max", "number"],
   ["setSpeed", "speed", "number"],
@@ -3304,6 +3302,50 @@ function fillSettingsForm() {
   }
   // update the numeric label next to the volume slider
   $("setNotifyVolumeVal").textContent = state.settings.notify_volume;
+  fillSizeSliders();
+}
+
+/* formula size bounds: two thumbs on one track, the extremes mean "no bound" */
+const SIZE_SLIDER_MAX = 40;
+function sizeFromSliders() {
+  const lo = Number($("minSizeRange").value);
+  const hi = Number($("maxSizeRange").value);
+  return [lo <= 0 ? 0 : lo, hi >= SIZE_SLIDER_MAX ? 0 : hi];
+}
+function fillSizeSliders() {
+  if (!state.settings) return;
+  const lo = Math.min(Number(state.settings.min_size) || 0, SIZE_SLIDER_MAX);
+  const hi = Number(state.settings.max_size) || 0;
+  $("minSizeRange").value = String(lo);
+  $("maxSizeRange").value = String(hi ? Math.min(hi, SIZE_SLIDER_MAX) : SIZE_SLIDER_MAX);
+  renderSizeRange();
+}
+function renderSizeRange() {
+  const [lo, hi] = sizeFromSliders();
+  $("sizeRangeValue").textContent =
+    !lo && !hi ? i18n.t("any size") :
+    lo && hi ? i18n.t("{0}–{1}", lo, hi) :
+    lo ? i18n.t("≥ {0}", lo) : i18n.t("≤ {0}", hi);
+  const a = Number($("minSizeRange").value);
+  const b = Number($("maxSizeRange").value);
+  const pct = (v) => (v / SIZE_SLIDER_MAX) * 100;
+  $("sizeFill").style.left = `${pct(a)}%`;
+  $("sizeFill").style.width = `${pct(b - a)}%`;
+}
+function onSizeSlide() {
+  const minEl = $("minSizeRange");
+  const maxEl = $("maxSizeRange");
+  if (Number(minEl.value) > Number(maxEl.value)) {
+    // the thumb that moved wins: the other one follows
+    if (document.activeElement === minEl) maxEl.value = minEl.value;
+    else minEl.value = maxEl.value;
+  }
+  renderSizeRange();
+  clearTimeout(onSizeSlide.timer);
+  onSizeSlide.timer = setTimeout(persistSizeBounds, 500);
+}
+async function persistSizeBounds() {
+  try { await saveSettings(); } catch (e) { alertErr(errText(e)); }
 }
 
 /* the speed slider's upper bound is a setting; keep the slider honest */
@@ -3338,6 +3380,7 @@ async function saveSettings(event) {
       body[key] = Number($(id).value);
     }
   }
+  [body.min_size, body.max_size] = sizeFromSliders();
   try {
     const data = await api("/api/settings", body);
     state.settings = data.settings;
@@ -3657,6 +3700,8 @@ function bindControls() {
     clearTimeout(speedTimer);
     speedTimer = setTimeout(() => setSpeed(Number(e.target.value)), 200);
   });
+  $("minSizeRange").addEventListener("input", onSizeSlide);
+  $("maxSizeRange").addEventListener("input", onSizeSlide);
 
   const tabs = [["tabLibrary", "libraryTable", "library"],
                 ["tabShapes", "shapeTable", "shapes"],

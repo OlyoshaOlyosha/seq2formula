@@ -107,6 +107,18 @@
           <input type="range" id="speedRange" min="1" max="100" step="1" value="100">
           <span class="num" id="speedValue">100 generations/s</span>
         </label>
+        <div class="size-field field-inline">
+          <span class="field-label">Formula size</span>
+          <div class="dual-range" id="sizeDual">
+            <div class="dual-track"></div>
+            <div class="dual-fill" id="sizeFill"></div>
+            <input type="range" id="minSizeRange" min="0" max="40" step="1" value="0"
+                   aria-label="minimum formula size">
+            <input type="range" id="maxSizeRange" min="0" max="40" step="1" value="40"
+                   aria-label="maximum formula size">
+          </div>
+          <span class="num" id="sizeRangeValue">any size</span>
+        </div>
       </div>
       <div class="ops-row" id="opsRow" role="group" aria-label="Operations available to evolution">
         <span class="ops-label">Formula operations
@@ -606,16 +618,6 @@
             <span class="field-label">Populations</span>
             <input class="input" type="number" id="setPortfolio" min="1" max="16" step="1">
             <span class="field-hint">independent populations evolved together, the best wins</span>
-          </label>
-          <label class="field">
-            <span class="field-label">Min formula size</span>
-            <input class="input" type="number" id="setMinSize" min="0" max="60" step="1">
-            <span class="field-hint">0 = no lower bound; larger values block trivial answers</span>
-          </label>
-          <label class="field">
-            <span class="field-label">Max formula size</span>
-            <input class="input" type="number" id="setMaxSize" min="0" max="60" step="1">
-            <span class="field-hint">0 = no upper bound; a cap speeds the run up but may cost accuracy</span>
           </label>
           <label class="field">
             <span class="field-label">Max generations</span>

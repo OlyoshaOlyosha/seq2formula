@@ -550,6 +550,64 @@ input[type="range"] {
   accent-color: var(--accent);
 }
 
+/* dual-thumb size bounds: two overlaid ranges, only the thumbs take input */
+.size-field { display: inline-flex; align-items: center; gap: 8px; }
+
+.dual-range {
+  position: relative;
+  width: 140px;
+  height: 22px;
+  flex: none;
+}
+
+.dual-track,
+.dual-fill {
+  position: absolute;
+  top: 50%;
+  height: 4px;
+  border-radius: 2px;
+  transform: translateY(-50%);
+}
+
+.dual-track { left: 0; right: 0; background: var(--control); }
+
+.dual-fill { background: var(--accent); }
+
+.dual-range input[type="range"] {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  margin: 0;
+  background: none;
+  pointer-events: none;
+  appearance: none;
+  -webkit-appearance: none;
+}
+
+.dual-range input[type="range"]::-webkit-slider-thumb {
+  pointer-events: auto;
+  appearance: none;
+  -webkit-appearance: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--accent);
+  border: 2px solid var(--background);
+  cursor: pointer;
+}
+
+.dual-range input[type="range"]::-moz-range-thumb {
+  pointer-events: auto;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--accent);
+  border: 2px solid var(--background);
+  cursor: pointer;
+}
+
+#sizeRangeValue { font-size: var(--fs-small); color: var(--muted); min-width: 64px; }
+
 /* ---------- live panel ---------- */
 
 .live-empty {
