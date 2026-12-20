@@ -986,6 +986,8 @@ pub fn start(manager: &SharedManager, request: &RunRequest) -> Result<Value, Api
                 sum: grammar.sum,
                 functional: functional.clone(),
                 adaptive_rates: true,
+                min_size: settings.min_size,
+                max_size: settings.max_size,
                 shrink_generations: settings.shrink_generations,
                 shrink_parsimony: settings.shrink_parsimony,
                 ..GPConfig::default()

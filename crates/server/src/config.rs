@@ -60,6 +60,12 @@ pub struct Settings {
     /// Populations evolved in lockstep (the portfolio search).
     #[serde(default = "one_population")]
     pub portfolio: usize,
+    /// Smallest allowed formula size (0 = no lower bound).
+    #[serde(default)]
+    pub min_size: usize,
+    /// Largest allowed formula size (0 = no upper bound).
+    #[serde(default)]
+    pub max_size: usize,
     /// Generations the shrink phase lasts (0 = off).
     pub shrink_generations: u64,
     /// Parsimony penalty during the shrink phase.
@@ -98,6 +104,8 @@ impl Default for Settings {
             p_mutate: 0.25,
             elitism: 2,
             portfolio: 1,
+            min_size: 0,
+            max_size: 0,
             shrink_generations: 0,
             shrink_parsimony: 0.02,
             autopilot_gens: 500,

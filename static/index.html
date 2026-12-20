@@ -608,6 +608,16 @@
             <span class="field-hint">independent populations evolved together, the best wins</span>
           </label>
           <label class="field">
+            <span class="field-label">Min formula size</span>
+            <input class="input" type="number" id="setMinSize" min="0" max="60" step="1">
+            <span class="field-hint">0 = no lower bound; larger values block trivial answers</span>
+          </label>
+          <label class="field">
+            <span class="field-label">Max formula size</span>
+            <input class="input" type="number" id="setMaxSize" min="0" max="60" step="1">
+            <span class="field-hint">0 = no upper bound; a cap speeds the run up but may cost accuracy</span>
+          </label>
+          <label class="field">
             <span class="field-label">Max generations</span>
             <input class="input" type="number" id="setMaxGenerations" min="10" max="100000" step="1">
             <span class="field-hint">an unsolved run ends exactly at this number</span>

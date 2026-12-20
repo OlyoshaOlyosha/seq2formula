@@ -3266,6 +3266,8 @@ const RESULT_META = {
 const SETTING_FIELDS = [
   ["setPopulation", "population", "number"],
   ["setPortfolio", "portfolio", "number"],
+  ["setMinSize", "min_size", "number"],
+  ["setMaxSize", "max_size", "number"],
   ["setMaxGenerations", "max_generations", "number"],
   ["setSpeedMax", "speed_max", "number"],
   ["setSpeed", "speed", "number"],
