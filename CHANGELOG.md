@@ -3,7 +3,7 @@
 All notable changes to this project are documented here. Format based on
 [Keep a Changelog](https://keepachangelog.com); versions follow semver.
 
-## Unreleased
+## v2.6.0 - 2026-12-20
 
 ### Added
 - A two-thumb "Formula size" slider in the search controls (the extremes mean no bound) sets the minimum and maximum formula size for the next run.
@@ -12,6 +12,10 @@ All notable changes to this project are documented here. Format based on
 - The curves tab presets are thumbnail cards (each shape drawn small), and the right column previews the current drawing with its stroke/point count before a run.
 
 ### Changed
+- The formula size bounds also apply to a run in flight, and a paused run picks them up on resume; the two-thumb slider sets them from either side.
+- Russian nouns decline by count ("1 поколение", "2 поколения", "5 поколений"): translations can carry inline plural forms, and the generation/stroke counters use them.
+- The curve presets and the curve operations fold like the search ones, and the drawing hint moved into a `?` tooltip next to the Drawing title.
+- The neuro page's chart cards show a no-data hint instead of empty axes until a run starts, and the token bars are compact (the top token highlighted).
 - The Settings tab is tidied: the page title is larger than the section titles, the autopilot field sits in its grid, and the Server section has its own spacing with a plain restart button (no redundant "Running server" label).
 - English strings that bypassed the translation map now go through it (results-tab captions, empty-state rows, tier label "Open", chart notes, the drawing preview label); `scripts/check_i18n.mjs` reports the remaining untranslated UI strings.
 - Every results table folds on its own header (Library, Shapes, My sequences, Curiosities, Near-hit gallery) instead of one button collapsing them all, and each block is visually separated.
@@ -28,6 +32,9 @@ All notable changes to this project are documented here. Format based on
 
 ### Fixed
 - A collapsed operations panel stays visible as one header line with the active chips, so it can always be expanded again; the statistics tooltips no longer widen the page, and the page declares no favicon request.
+- The curve preview popover was invisible on the Results tab because it lived inside the hidden curves pane; it now sits at body level.
+- Saved shapes group under their preset again: old entries store the Russian preset name, which is now matched as well.
+- A formula blocked by the size bounds no longer disappears from the generation's top list (selection still ignores it).
 
 ## v2.5.0 - 2026-12-19
 
