@@ -521,11 +521,6 @@
         <tbody id="curveRows"></tbody>
       </table>
       </div>
-      <div id="curvePreview" class="plot-popover" hidden>
-        <canvas id="curvePreviewCanvas" width="200" height="200"></canvas>
-        <div class="plot-formula" id="curvePreviewFormula" hidden></div>
-        <div class="plot-caption" id="curvePreviewCaption"></div>
-      </div>
     </section>
   </section>
 
@@ -777,6 +772,11 @@
 </main>
 
 <div id="plotPopover" class="plot-popover" hidden><div id="plotPopoverFormula" class="plot-formula" hidden></div><div id="plotPopoverValues"></div><div id="plotPopoverProgress" hidden></div><div id="plotPopoverLineage" hidden></div></div>
+<div id="curvePreview" class="plot-popover" hidden>
+  <canvas id="curvePreviewCanvas" width="200" height="200"></canvas>
+  <div class="plot-formula" id="curvePreviewFormula" hidden></div>
+  <div class="plot-caption" id="curvePreviewCaption"></div>
+</div>
 
 <script src="/static/vendor/katex/katex.min.js"></script>
 <script src="/static/vendor/uplot/uPlot.iife.min.js"></script>
