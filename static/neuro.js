@@ -140,6 +140,11 @@ function drawCharts() {
   chReward.setData([state.gens, state.reward, state.bestReward]);
   chError.setData([state.gens, state.error]);
   chEntropy.setData([state.gens, state.entropy, state.valid]);
+  // an empty run shows a one-line hint instead of three blank canvases
+  const empty = state.gens.length === 0;
+  for (const id of ["chartReward", "chartError", "chartEntropy"]) {
+    $(id).closest(".card").classList.toggle("chart-empty-on", empty);
+  }
 }
 
 function sizeCharts() {
@@ -202,13 +207,13 @@ function renderTokens(g) {
   const probs = g && g.stats && g.stats.root_probs;
   const el = $("tokBars");
   if (!probs || !probs.length) {
-    el.innerHTML = '<div style="color:var(--faint);font-size:12px">no data</div>';
+    el.innerHTML = `<div style="color:var(--faint);font-size:12px">${i18n.t("no data")}</div>`;
     return;
   }
   const max = probs[0][1] || 1;
-  el.innerHTML = probs.map(([tok, p]) => `
-    <div class="tokbar-row">
-      <span class="tokbar-name">${tokLabel(tok)}</span>
+  el.innerHTML = probs.map(([tok, p], i) => `
+    <div class="tokbar-row${i === 0 ? " top" : ""}">
+      <span class="tokbar-name" title="${tok}">${tokLabel(tok)}</span>
       <div class="tokbar-track"><div class="tokbar-fill"
         style="width:${(p / max * 100).toFixed(1)}%"></div></div>
       <span class="tokbar-val">${(p * 100).toFixed(0)}%</span>
