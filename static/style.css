@@ -711,6 +711,16 @@ input[type="range"] {
   font-size: 11px;
 }
 
+/* The formula line at the top of a hover popover. */
+.plot-formula {
+  margin: 0 0 4px;
+  padding: 2px 0 6px;
+  border-bottom: 1px solid var(--rule);
+  color: var(--text);
+  font-size: var(--fs-small);
+  overflow-x: auto;
+}
+
 .lineage-tree,
 .lineage-tree ul {
   margin: 0;
@@ -1095,19 +1105,38 @@ button.stats-tier:focus-visible {
 
 .terms-table, .table-scroll { overflow-x: auto; }
 
-.table-collapse {
-  margin: 0 0 8px;
-  padding: 3px 10px;
+/* One block per results table: its fold header, then the table. */
+.table-block { margin-top: 18px; }
+.table-block:first-child { margin-top: 4px; }
+.table-fold {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  margin: 0 0 6px;
+  padding: 4px 0;
   font: inherit;
   font-size: var(--fs-small);
+  font-weight: 500;
   color: var(--muted);
+  text-align: left;
   background: transparent;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
+  border: none;
+  border-bottom: 1px solid var(--rule);
   cursor: pointer;
 }
-.table-collapse:hover { color: var(--foreground); border-color: var(--faint); }
-.table-collapse:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+.table-fold:hover { color: var(--foreground); }
+.table-fold:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+.fold-chevron {
+  margin-left: auto;
+  width: 7px;
+  height: 7px;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  transform: rotate(45deg);
+  transition: transform 0.15s;
+}
+.table-fold.folded .fold-chevron { transform: rotate(-45deg); }
 .list-table {
   border-collapse: collapse;
   width: 100%;
@@ -1201,7 +1230,7 @@ button.stats-tier:focus-visible {
 
 .list-table td.num, .list-table th.num { text-align: right; padding-left: 24px; padding-right: 0; }
 
-.list-table .seq { color: var(--muted); white-space: nowrap; }
+.list-table .seq { color: var(--muted); white-space: nowrap; max-width: 230px; overflow: hidden; text-overflow: ellipsis; }
 
 /* The sequence cell holds a name plus its terms: cap it so the formula
    columns keep the room instead of being pushed off to the right. */

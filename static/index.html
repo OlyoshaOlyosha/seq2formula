@@ -528,6 +528,7 @@
       </div>
       <div id="curvePreview" class="plot-popover" hidden>
         <canvas id="curvePreviewCanvas" width="200" height="200"></canvas>
+        <div class="plot-formula" id="curvePreviewFormula" hidden></div>
         <div class="plot-caption" id="curvePreviewCaption"></div>
       </div>
     </section>
@@ -602,44 +603,56 @@
         </div>
       </div>
       <div class="tab-body" id="tabBody">
-        <button type="button" class="table-collapse" id="collapseTables" aria-expanded="true" aria-controls="libraryTable shapeTable mySeqTable curioTable curveCurioTable">
-          Collapse tables
-        </button>
-        <div class="table-scroll">
-          <table class="list-table" id="libraryTable">
-          <thead><tr><th>Sequence</th><th>Reference</th><th>Best result</th><th class="num">Error</th><th class="num">Generations</th></tr></thead>
-          <tbody id="libraryRows"></tbody>
-        </table>
+        <div class="table-block" id="libraryBlock">
+          <button type="button" class="table-fold" aria-expanded="true" aria-controls="libraryTable"><span>Library</span><span class="fold-chevron"></span></button>
+          <div class="table-scroll">
+            <table class="list-table" id="libraryTable">
+            <thead><tr><th>Sequence</th><th>Reference</th><th>Best result</th><th class="num">Error</th><th class="num">Generations</th></tr></thead>
+            <tbody id="libraryRows"></tbody>
+          </table>
+          </div>
         </div>
-        <div class="table-scroll">
-          <table class="list-table" id="shapeTable" hidden>
-          <thead><tr><th>Shape</th><th>Best formulas</th><th class="num">Error</th><th class="num">Generations</th><th class="num">Time</th></tr></thead>
-          <tbody id="shapeRows"></tbody>
-        </table>
+        <div class="table-block" id="shapeBlock">
+          <button type="button" class="table-fold" aria-expanded="true" aria-controls="shapeTable" hidden><span>Shapes</span><span class="fold-chevron"></span></button>
+          <div class="table-scroll">
+            <table class="list-table" id="shapeTable" hidden>
+            <thead><tr><th>Shape</th><th>Best formulas</th><th class="num">Error</th><th class="num">Generations</th><th class="num">Time</th></tr></thead>
+            <tbody id="shapeRows"></tbody>
+          </table>
+          </div>
         </div>
-        <div class="library-bar" id="libBar" hidden>
-          <input type="text" id="libName" class="input" maxlength="60" placeholder="Name…">
-          <button class="btn" id="libSave" title="Save the sequence from the search field">Save sequence</button>
-          <div class="library-chips" id="libChips"></div>
+        <div class="table-block" id="mySeqBlock">
+          <div class="library-bar" id="libBar" hidden>
+            <input type="text" id="libName" class="input" maxlength="60" placeholder="Name…">
+            <button class="btn" id="libSave" title="Save the sequence from the search field">Save sequence</button>
+            <div class="library-chips" id="libChips"></div>
+          </div>
+          <button type="button" class="table-fold" aria-expanded="true" aria-controls="mySeqTable" hidden><span>My sequences</span><span class="fold-chevron"></span></button>
+          <div class="table-scroll">
+            <table class="list-table" id="mySeqTable" hidden>
+            <thead><tr><th>Sequence</th><th>My reference</th><th>Best result</th><th class="num">Error</th><th class="num">Generations</th></tr></thead>
+            <tbody id="mySeqRows"></tbody>
+          </table>
+          </div>
         </div>
-        <div class="table-scroll">
-          <table class="list-table" id="mySeqTable" hidden>
-          <thead><tr><th>Sequence</th><th>My reference</th><th>Best result</th><th class="num">Error</th><th class="num">Generations</th></tr></thead>
-          <tbody id="mySeqRows"></tbody>
-        </table>
+        <div class="table-block" id="curioBlock">
+          <button type="button" class="table-fold" aria-expanded="true" aria-controls="curioTable" hidden><span>Curiosities</span><span class="fold-chevron"></span></button>
+          <div class="table-scroll">
+            <table class="list-table" id="curioTable" hidden>
+            <thead><tr><th>Sequence</th><th>Formula</th><th class="num">Size</th><th class="num">Error</th><th class="num">Generation</th></tr></thead>
+            <tbody id="curioRows"></tbody>
+          </table>
+          </div>
         </div>
-        <div class="table-scroll">
-          <table class="list-table" id="curioTable" hidden>
-          <thead><tr><th>Sequence</th><th>Formula</th><th class="num">Size</th><th class="num">Error</th><th class="num">Generation</th></tr></thead>
-          <tbody id="curioRows"></tbody>
-        </table>
-        </div>
-        <div class="table-scroll">
-          <table class="list-table" id="curveCurioTable" hidden>
-          <caption class="field-hint" id="curveCurioCaption"></caption>
-          <thead><tr><th>Shape</th><th>Curves</th><th class="num">Error</th><th class="num">Generations</th></tr></thead>
-          <tbody id="curveCurioRows"></tbody>
-        </table>
+        <div class="table-block" id="curveCurioBlock">
+          <button type="button" class="table-fold" aria-expanded="true" aria-controls="curveCurioTable" hidden><span>Near-hit gallery</span><span class="fold-chevron"></span></button>
+          <div class="table-scroll">
+            <table class="list-table" id="curveCurioTable" hidden>
+            <caption class="field-hint" id="curveCurioCaption"></caption>
+            <thead><tr><th>Shape</th><th>Curves</th><th class="num">Error</th><th class="num">Generations</th></tr></thead>
+            <tbody id="curveCurioRows"></tbody>
+          </table>
+          </div>
         </div>
       </div>
     </section>
@@ -771,7 +784,7 @@
   </section>
 </main>
 
-<div id="plotPopover" class="plot-popover" hidden><div id="plotPopoverValues"></div><div id="plotPopoverProgress" hidden></div><div id="plotPopoverLineage" hidden></div></div>
+<div id="plotPopover" class="plot-popover" hidden><div id="plotPopoverFormula" class="plot-formula" hidden></div><div id="plotPopoverValues"></div><div id="plotPopoverProgress" hidden></div><div id="plotPopoverLineage" hidden></div></div>
 
 <script src="/static/vendor/katex/katex.min.js"></script>
 <script src="/static/vendor/uplot/uPlot.iife.min.js"></script>

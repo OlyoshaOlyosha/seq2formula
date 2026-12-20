@@ -657,11 +657,20 @@ function updateHeroChart(values) {
 
 /* ---------- hover plot previews (history / hall / curiosities) ---------- */
 
-function showPlotPopover(evt, sequence, values, progress, lineage) {
+function showPlotPopover(evt, sequence, values, progress, lineage, formula) {
   if (!Array.isArray(sequence) || !sequence.length) return;
   const pop = $("plotPopover");
   const hasProgress = Array.isArray(progress) && progress.length > 1;
   pop.hidden = false;
+  const formulaBox = $("plotPopoverFormula");
+  const hasFormula = formula !== undefined && formula !== null
+    && !(typeof formula === "string" && !formula);
+  formulaBox.hidden = !hasFormula;
+  formulaBox.replaceChildren();
+  if (hasFormula) {
+    if (typeof formula === "string") formulaBox.textContent = formula;
+    else renderKatex(formulaBox, Array.isArray(formula) ? astList(formula).map(astToLatex).join("\\ ;\\ ") : astToLatex(formula), false);
+  }
   if (!state.charts.popover) {
     state.charts.popover = new uPlot(
       { ...baseOpts(150, [
@@ -741,7 +750,7 @@ function showPlotPopover(evt, sequence, values, progress, lineage) {
     linBox.append(caption, tree);
   }
   const lineageH = Math.min(lineageRows * 16, 160);
-  const W = 320, H = (hasProgress ? 330 : 190) + lineageH;
+  const W = 320, H = (hasProgress ? 330 : 190) + lineageH + (hasFormula ? 26 : 0);
   pop.dataset.h = String(H);
   pop.style.left = Math.max(8, Math.min(evt.clientX + 14,
     window.innerWidth - W - 10)) + "px";
@@ -757,8 +766,8 @@ function hidePlotPopover() {
 
 function bindPlotHover(el, getData) {
   el.addEventListener("mouseenter", (e) => {
-    const [seq, vals, progress, lineage] = getData();
-    showPlotPopover(e, seq, vals, progress, lineage);
+    const [seq, vals, progress, lineage, formula] = getData();
+    showPlotPopover(e, seq, vals, progress, lineage, formula);
   });
   el.addEventListener("mousemove", (e) => {
     const pop = $("plotPopover");
@@ -1148,6 +1157,17 @@ function bindCurvePreview(row, entry) {
       ctx.stroke();
     }
     $("curvePreviewCaption").textContent = entry.preset || "";
+    const fBox = $("curvePreviewFormula");
+    const xs = entry.x_ast !== undefined ? astList(entry.x_ast) : [];
+    const ys = entry.y_ast !== undefined ? astList(entry.y_ast) : [];
+    const hasFormula = xs.length > 0 && ys.length > 0;
+    fBox.hidden = !hasFormula;
+    fBox.replaceChildren();
+    if (hasFormula) {
+      renderKatex(fBox,
+        `x(t)=${astToLatexT(xs[0])},\\ y(t)=${astToLatexT(ys[0])}`
+        + (xs.length > 1 ? `\\ \\ldots (${xs.length})` : ""), false);
+    }
     pop.hidden = false;
     place(evt);
   });
@@ -2606,7 +2626,7 @@ async function loadLibrary() {
         result.appendChild(badge);
       }
       
-      bindPlotHover(tr, () => [h.sequence, h.values, h.progress, h.lineage]);
+      bindPlotHover(tr, () => [h.sequence, h.values, h.progress, h.lineage, h.formula_ast || h.formula]);
       if (h.engine) {
         const eng = document.createElement("span");
         eng.className = `engine-badge engine-${h.engine}`;
@@ -2801,7 +2821,7 @@ async function loadMySeqs() {
     gens.innerHTML = gensText;
     tr.appendChild(gens);
 
-    bindPlotHover(tr, () => [h.sequence, h.values, h.progress, h.lineage]);
+    bindPlotHover(tr, () => [h.sequence, h.values, h.progress, h.lineage, h.formula_ast || h.formula]);
     rows.appendChild(tr);
   }
 }
@@ -2837,14 +2857,16 @@ async function loadCuriosities() {
     });
     tr.dataset.search = (c.sequence.map(fmtNum).join(" ") + " " + c.formula_text + " " + c.size + " " + c.error + " " + (c.gen + 1)).toLowerCase();
 
-    addCell(tr, "td", c.sequence.map(fmtNum).join(" "), "seq");
+    const seqText = c.sequence.map(fmtNum).join(" ");
+    const seqCell = addCell(tr, "td", seqText, "seq");
+    seqCell.title = seqText;
     const f = addCell(tr, "td", "");
     if (c.formula_ast) renderKatex(f, astToLatex(c.formula_ast), false);
     else f.textContent = displayFormula(c.formula_text);
     addCell(tr, "td", String(c.size), "num");
     addCell(tr, "td", fmtPercent(c.error), "num");
     addCell(tr, "td", String(c.gen + 1), "num");
-    bindPlotHover(tr, () => [c.sequence, c.values]);
+    bindPlotHover(tr, () => [c.sequence, c.values, null, null, c.formula_ast || c.formula_text]);
     rows.appendChild(tr);
   }
 }
@@ -3047,18 +3069,36 @@ function saveFilters() {
   }
 }
 
-// Long tables can be folded away with one button (or Enter/Space on it).
-const COLLAPSE_STORAGE = "seq2formula_collapsed";
+// Every results table folds on its own, under its own header.
 const COLLAPSIBLE_TABLES = ["libraryTable", "shapeTable", "mySeqTable", "curioTable", "curveCurioTable"];
 
-function setTablesCollapsed(collapsed) {
-  const btn = $("collapseTables");
-  btn.setAttribute("aria-expanded", String(!collapsed));
-  btn.textContent = i18n.t(collapsed ? "Expand tables" : "Collapse tables");
+function tableBlock(id) {
+  return document.getElementById(id.replace("Table", "Block"));
+}
+
+/* The fold header is visible exactly when its table is (tab switching). */
+function syncTableHeads() {
   for (const id of COLLAPSIBLE_TABLES) {
-    $(id).closest(".table-scroll").style.display = collapsed ? "none" : "";
+    const head = tableBlock(id)?.querySelector(".table-fold");
+    if (head) head.hidden = $(id).hidden;
   }
-  localStorage.setItem(COLLAPSE_STORAGE, collapsed ? "1" : "0");
+}
+
+function initTableFolds() {
+  for (const id of COLLAPSIBLE_TABLES) {
+    const head = tableBlock(id)?.querySelector(".table-fold");
+    if (!head) continue;
+    const key = "seq2formula_fold_" + id;
+    const set = (collapsed) => {
+      head.setAttribute("aria-expanded", String(!collapsed));
+      head.classList.toggle("folded", collapsed);
+      $(id).closest(".table-scroll").style.display = collapsed ? "none" : "";
+      localStorage.setItem(key, collapsed ? "1" : "0");
+    };
+    head.addEventListener("click", () => set(head.getAttribute("aria-expanded") === "true"));
+    set(localStorage.getItem(key) === "1");
+  }
+  syncTableHeads();
 }
 
 function refreshAll() {
@@ -3837,6 +3877,7 @@ function bindControls() {
       $("curveCurioTable").hidden = tabId !== "tabCurio";
       // the saved-sequence bar belongs to the "my sequences" tab only
       $("libBar").hidden = tabId !== "tabMySeqs";
+      syncTableHeads();
       $("resultsMeta").textContent = RESULT_META[metaKey];
       // reset the text search, but keep the dropdown filter
       $("tableSearch").value = "";
@@ -4022,11 +4063,7 @@ function bindControls() {
   $("tierFilter").addEventListener("change", () => { saveFilters(); applyTableFilter(); });
   $("engineFilter").addEventListener("change", () => { saveFilters(); applyTableFilter(); });
   restoreFilters();
-  // The button is a native <button>: Enter and Space toggle it.
-  $("collapseTables").addEventListener("click", () => {
-    setTablesCollapsed($("collapseTables").getAttribute("aria-expanded") === "true");
-  });
-  setTablesCollapsed(localStorage.getItem(COLLAPSE_STORAGE) === "1");
+  initTableFolds();
 
   // autopilot trigger
   $("autopilotBtn").addEventListener("click", async () => {
