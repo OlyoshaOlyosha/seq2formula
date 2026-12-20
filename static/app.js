@@ -2568,7 +2568,12 @@ async function loadLibrary() {
     dot.className = `diff-dot ${p.difficulty || "unseen"}`;
     dot.title = i18n.t(p.difficulty === "easy" ? "Easy" : p.difficulty === "medium" ? "Medium" : p.difficulty === "hard" ? "Hard" : p.difficulty === "open" ? "No known formula" : "Not solved yet");
     title.appendChild(dot);
-    title.innerHTML += `<b>${pzName(p)}</b><br><span style="color:var(--faint);font-size:12px; margin-left: 14px;">${p.terms.join(" ")}</span>`;
+    title.innerHTML += `<b>${pzName(p)}</b><br>`;
+    const termsLine = document.createElement("span");
+    termsLine.className = "seq-terms";
+    termsLine.textContent = p.terms.join(" ");
+    termsLine.title = p.terms.join(" ");
+    title.appendChild(termsLine);
     const hint = hints[p.terms.join(",")];
     if (hint && !(h && h.solved)) {
       const near = document.createElement("div");
@@ -2907,6 +2912,7 @@ async function loadShapes() {
 
     addCell(tr, "td", c ? String(c.generations) : "—", "num");
     addCell(tr, "td", c ? fmtTime(c.time_s) : "—", "num");
+    bindCurvePreview(tr, c || { preset: i18n.t(preset.name), points: preset.pts });
     rows.appendChild(tr);
   }
 }
@@ -2967,6 +2973,7 @@ async function loadCurveCuriosities() {
     }
     addCell(tr, "td", fmtPercent(c.error), "num");
     addCell(tr, "td", String(c.generations), "num");
+    bindCurvePreview(tr, c);
     rows.appendChild(tr);
   }
 }
@@ -4162,7 +4169,7 @@ function initCollapsibleCards() {
     try { return JSON.parse(localStorage.getItem(KEY) || "{}"); }
     catch { return {}; }
   };
-  document.querySelectorAll(".chart-card, .terms-card, .race-card").forEach((card) => {
+  document.querySelectorAll(".chart-card, .terms-card, .race-card, .stats-card").forEach((card) => {
     const head = card.querySelector(".chart-head");
     const title = head && head.querySelector(".chart-title");
     if (!head || !title) return;

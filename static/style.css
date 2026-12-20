@@ -949,8 +949,6 @@ input[type="range"] {
   gap: 10px;
 }
 
-.stats-top { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
-
 .stats-headline { font-weight: 600; }
 
 .stats-tiers { display: flex; flex-wrap: wrap; gap: 8px; }
@@ -1204,6 +1202,20 @@ button.stats-tier:focus-visible {
 .list-table td.num, .list-table th.num { text-align: right; padding-left: 24px; padding-right: 0; }
 
 .list-table .seq { color: var(--muted); white-space: nowrap; }
+
+/* The sequence cell holds a name plus its terms: cap it so the formula
+   columns keep the room instead of being pushed off to the right. */
+.list-table td:first-child { max-width: 230px; }
+.seq-terms {
+  display: block;
+  max-width: 210px;
+  margin-left: 14px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--faint);
+  font-size: var(--fs-small);
+}
 
 .list-table .when { color: var(--faint); white-space: nowrap; font-size: var(--fs-small); }
 
