@@ -216,7 +216,7 @@ body {
 }
 
 /* own reference formula spans the full row under sequence/puzzle */
-.field-ref { grid-column: 1 / -1; }
+.field-ref { grid-column: auto; }
 
 .field { display: grid; gap: 6px; min-width: 0; }
 

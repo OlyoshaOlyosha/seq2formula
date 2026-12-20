@@ -3751,6 +3751,13 @@ function bindControls() {
     });
   }
 
+  // a deep link such as /#results (the neuro page's tabs) selects a tab
+  const hashTab = location.hash.slice(1);
+  if (hashTab) {
+    const target = $("ptab" + hashTab.charAt(0).toUpperCase() + hashTab.slice(1));
+    if (target) target.click();
+  }
+
   // settings form: save / reset, slider upper bound follows speed_max
   $("settingsForm").addEventListener("submit", saveSettings);
   $("settingsReset").addEventListener("click", resetSettings);

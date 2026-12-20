@@ -10,6 +10,8 @@ All notable changes to this project are documented here. Format based on
 
 ### Changed
 - The min/max formula size fields moved out of the Settings tab into that slider.
+- The neuro page uses the dashboard shell: the same header and section tabs (it is a tab now, not a separate layout), and tabs are deep-linkable (`/#results` and friends).
+- The reference-formula and target-formula fields share a row instead of stretching across it.
 
 ## v2.5.0 - 2026-12-19
 

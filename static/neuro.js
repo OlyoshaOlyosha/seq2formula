@@ -243,6 +243,8 @@ function renderStatus(snap) {
 
 let ws;
 function setConn(ok) {
+  const dot = $("connDot");
+  if (dot) { dot.classList.toggle("on", ok); dot.classList.toggle("off", !ok); }
   const el = $("conn");
   if (el) el.classList.toggle("bad", !ok);
   $("connText").textContent = ok ? "connected" : "no connection to the server";
