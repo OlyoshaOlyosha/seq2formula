@@ -60,7 +60,7 @@
               <input type="search" id="puzzleSearch" class="input puzzle-search" placeholder="Search sequences…">
             </div>
           </div>
-          <span class="field-hint" id="puzzleCountHint">65 sequences, five difficulty levels</span>
+          <span class="field-hint" id="puzzleCountHint"></span>
         </div>
         <label class="field field-ref">
           <span class="field-label">Reference formula (optional)</span>
@@ -250,17 +250,14 @@
         <div class="chart-card">
           <div class="chart-head">
             <h3 class="chart-title">Tree sizes</h3>
-            <p class="chart-note">Formula size distribution: horizontally — node count,
-            vertically — how many such formulas are in the population</p>
+            <p class="chart-note">Formula size distribution: horizontally — node count, vertically — how many such formulas are in the population</p>
           </div>
           <div class="chart" id="chartSizes"></div>
         </div>
         <div class="terms-card">
           <div class="chart-head">
             <h3 class="chart-title">Formula check by numbers</h3>
-            <p class="chart-note">The formula is substituted into the 1st, 2nd, 3rd… number of
-            the sequence in turn. «Got» — what the formula yields, «expected» — what is needed,
-            «diff» — the miss (green — a hit)</p>
+            <p class="chart-note">The formula is substituted into the 1st, 2nd, 3rd… number of the sequence in turn. «Got» — what the formula yields, «expected» — what is needed, «diff» — the miss (green — a hit)</p>
           </div>
           <div class="terms-wrap">
             <table class="terms-table" id="termsTable">
@@ -476,8 +473,7 @@
           <div class="chart-card">
             <div class="chart-head">
               <h3 class="chart-title">Pair sizes</h3>
-              <p class="chart-note">Formula-pair distribution by the total size x(t)+y(t):
-              horizontally — size, vertically — how many such pairs are in the population</p>
+              <p class="chart-note">Formula-pair distribution by the total size x(t)+y(t): horizontally — size, vertically — how many such pairs are in the population</p>
             </div>
             <div class="chart" id="chartCurveSizes"></div>
           </div>
@@ -492,8 +488,7 @@
           <div class="terms-card">
             <div class="chart-head">
               <h3 class="chart-title">Curve check by t</h3>
-              <p class="chart-note">The curve is evaluated at six points of the parameter t in turn.
-              «Miss» — the distance from a curve point to the nearest drawing point (a share of the field size)</p>
+              <p class="chart-note">The curve is evaluated at six points of the parameter t in turn. «Miss» — the distance from a curve point to the nearest drawing point (a share of the field size)</p>
             </div>
             <div class="terms-wrap">
               <table class="terms-table" id="curveTermsTable">
@@ -663,7 +658,7 @@
     <section class="panel settings-panel" aria-label="Engine settings">
       <div class="panel-head">
         <h2 class="panel-title">Settings</h2>
-        <span class="panel-meta" id="settingsMeta">apply to the next runs, stored locally</span>
+        <span class="panel-meta" id="settingsMeta"></span>
       </div>
       <form id="settingsForm" class="settings-form">
         <h3 class="settings-section-title">Search parameters</h3>
@@ -731,8 +726,6 @@
             <input class="input" type="number" id="setShrinkParsimony" min="0" max="0.2" step="0.005">
             <span class="field-hint">usually far larger than the base penalty</span>
           </label>
-        </div>
-
           <label class="field">
             <span class="field-label">Autopilot generations</span>
             <input class="input" type="number" id="setAutopilotGens" min="1" max="10000" step="1">
@@ -775,7 +768,6 @@
       <h3 class="settings-section-title">Server</h3>
       <div class="settings-grid">
         <div class="field">
-          <span class="field-label">Running server</span>
           <button type="button" class="btn" id="restartServer">Restart server</button>
           <span class="field-hint">reconnects itself; a run must be stopped first</span>
         </div>

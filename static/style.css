@@ -204,6 +204,8 @@ body {
   font-size: var(--fs-section);
   font-weight: 600;
 }
+/* The page-level panel title leads the tab: one step above its sections. */
+.settings-panel > .panel-head .panel-title { font-size: var(--fs-title); }
 
 .panel-meta { font-size: var(--fs-small); color: var(--muted); }
 
@@ -1393,6 +1395,8 @@ button.stats-tier:focus-visible {
   border-bottom: 1px solid var(--border);
   padding-bottom: 8px;
 }
+/* A section outside the form (Server) needs its own gap from the actions. */
+.settings-panel > .settings-section-title { margin-top: 28px; }
 .settings-grid {
   display: grid;
   grid-template-columns: repeat(3, 1fr);

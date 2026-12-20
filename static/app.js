@@ -1161,12 +1161,15 @@ function bindCurvePreview(row, entry) {
     const xs = entry.x_ast !== undefined ? astList(entry.x_ast) : [];
     const ys = entry.y_ast !== undefined ? astList(entry.y_ast) : [];
     const hasFormula = xs.length > 0 && ys.length > 0;
-    fBox.hidden = !hasFormula;
+    const hasText = !hasFormula && entry.x_text && entry.y_text;
+    fBox.hidden = !hasFormula && !hasText;
     fBox.replaceChildren();
     if (hasFormula) {
       renderKatex(fBox,
         `x(t)=${astToLatexT(xs[0])},\\ y(t)=${astToLatexT(ys[0])}`
         + (xs.length > 1 ? `\\ \\ldots (${xs.length})` : ""), false);
+    } else if (hasText) {
+      fBox.textContent = `x(t) = ${entry.x_text}, y(t) = ${entry.y_text}`;
     }
     pop.hidden = false;
     place(evt);
@@ -2064,7 +2067,7 @@ async function loadCurves() {
     const td = document.createElement("td");
     td.colSpan = 5;
     td.className = "list-empty";
-    td.textContent = "Gallery is empty: finished runs will appear here.";
+    td.textContent = i18n.t("Gallery is empty: finished runs will appear here.");
     tr.appendChild(td);
     rows.appendChild(tr);
     return;
@@ -2753,7 +2756,7 @@ async function loadMySeqs() {
     const td = document.createElement("td");
     td.colSpan = 5;
     td.className = "list-empty";
-    td.textContent = "No custom sequences yet.";
+    td.textContent = i18n.t("No custom sequences yet.");
     tr.appendChild(td);
     rows.appendChild(tr);
     return;
@@ -2837,7 +2840,7 @@ async function loadCuriosities() {
     const td = document.createElement("td");
     td.colSpan = 5;
     td.className = "list-empty";
-    td.textContent = "No curiosities yet: almost-correct monsters will appear after the first runs.";
+    td.textContent = i18n.t("No curiosities yet: almost-correct monsters will appear after the first runs.");
     tr.appendChild(td);
     rows.appendChild(tr);
     return;
@@ -2958,7 +2961,7 @@ async function loadCurveCuriosities() {
     const td = document.createElement("td");
     td.colSpan = 4;
     td.className = "list-empty";
-    td.textContent = "No curve curiosities yet: they will appear after unsolved runs where the curve nearly hit.";
+    td.textContent = i18n.t("No curve curiosities yet: they will appear after unsolved runs where the curve nearly hit.");
     tr.appendChild(td);
     rows.appendChild(tr);
     return;
@@ -3133,11 +3136,11 @@ async function loadStats() {
     const cell = document.createElement("div");
     cell.className = "stats-tier" + (t.solved === t.total ? " done" : "");
     cell.dataset.tip = t.solved === t.total
-      ? "Every sequence of this tier is solved"
+      ? i18n.t("Every sequence of this tier is solved")
       : i18n.t("Solved {0} of {1} sequences at this level", t.solved, t.total);
     const name = document.createElement("span");
     name.className = "stats-tier-name";
-    name.textContent = TIER_LABELS[t.tier] || `T${t.tier}`;
+    name.textContent = i18n.t(TIER_LABELS[t.tier] || `T${t.tier}`);
     const frac = document.createElement("span");
     frac.className = "num";
     frac.textContent = `${t.solved}/${t.total}`;
@@ -3155,7 +3158,7 @@ async function loadStats() {
     row.dataset.tip = i18n.t("{0} never solved at this level", f.never);
     const label = document.createElement("span");
     label.className = "funnel-label";
-    label.textContent = TIER_LABELS[f.tier] || `T${f.tier}`;
+    label.textContent = i18n.t(TIER_LABELS[f.tier] || `T${f.tier}`);
     const bar = document.createElement("span");
     bar.className = "funnel-bar";
     const fill = document.createElement("span");
@@ -3558,7 +3561,7 @@ function flashSettingsMeta(text) {
   el.classList.add("ok");
   clearTimeout(flashSettingsMeta.timer);
   flashSettingsMeta.timer = setTimeout(() => {
-    el.textContent = "apply to the next runs, stored locally";
+    el.textContent = "";
     el.classList.remove("ok");
   }, 2500);
 }
@@ -3878,7 +3881,7 @@ function bindControls() {
       // the saved-sequence bar belongs to the "my sequences" tab only
       $("libBar").hidden = tabId !== "tabMySeqs";
       syncTableHeads();
-      $("resultsMeta").textContent = RESULT_META[metaKey];
+      $("resultsMeta").textContent = i18n.t(RESULT_META[metaKey]);
       // reset the text search, but keep the dropdown filter
       $("tableSearch").value = "";
       // re-apply filter to the newly visible table
@@ -3890,7 +3893,7 @@ function bindControls() {
       });
     });
   }
-  $("resultsMeta").textContent = RESULT_META.library;
+  $("resultsMeta").textContent = i18n.t(RESULT_META.library);
 
   // top-level page tabs: Search / Curves / Results / Settings
   const panes = [["ptabSearch", "paneSearch"], ["ptabCurves", "paneCurves"],

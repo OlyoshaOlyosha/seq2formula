@@ -12,6 +12,8 @@ All notable changes to this project are documented here. Format based on
 - The curves tab presets are thumbnail cards (each shape drawn small), and the right column previews the current drawing with its stroke/point count before a run.
 
 ### Changed
+- The Settings tab is tidied: the page title is larger than the section titles, the autopilot field sits in its grid, and the Server section has its own spacing with a plain restart button (no redundant "Running server" label).
+- English strings that bypassed the translation map now go through it (results-tab captions, empty-state rows, tier label "Open", chart notes, the drawing preview label); `scripts/check_i18n.mjs` reports the remaining untranslated UI strings.
 - Every results table folds on its own header (Library, Shapes, My sequences, Curiosities, Near-hit gallery) instead of one button collapsing them all, and each block is visually separated.
 - The neuro page is fully translated in Russian now (status badge, seed hint, puzzle names, best-answer meta, buttons), its speed slider follows the server's configured speed up to the real cap, and Run/Pause share one primary button like the search tab; the terms field spans the card width.
 - The "Export" button of the saved curve drawings sits in the gallery header next to its caption instead of alone in the drawing-tools row.
