@@ -299,9 +299,9 @@
           Every new press starts a separate stroke (up to 12), each with
           its own pair of formulas x(t), y(t). A single click places a
           point. Grey dots — your target, indigo lines — the best curves.</p>
-        <div class="preset-row" id="presetRow" role="group" aria-label="Ready-made shapes">
+        <div class="preset-row shape-library" id="presetRow" role="group" aria-label="Ready-made shapes">
           <span class="ops-label">Presets</span>
-          <!-- preset buttons are built by JS from CURVE_PRESETS -->
+          <!-- preset cards are built by JS from CURVE_PRESETS -->
         </div>
         <div class="preset-row" role="group" aria-label="My shapes">
           <span class="ops-label">My shapes</span>
@@ -316,8 +316,6 @@
           <button class="btn" id="curveSaveBtn" title="Save the current drawing to the server">Save</button>
           <button class="btn" id="curveDelBtn" disabled
                   title="Delete the selected drawing from the server">Delete</button>
-          <button class="btn" id="curveExportBtn" disabled
-                  title="Download all saved drawings as one JSON file">Export</button>
         </div>
         <div class="curve-canvas-wrap">
           <canvas id="curveCanvas" width="800" height="800"
@@ -422,8 +420,10 @@
         <div class="panel-head">
           <h2 class="panel-title">Current search</h2>
         </div>
-        <div class="live-empty" id="curveEmpty">
-          Draw a shape on the left and start the search: evolution will fit a pair of formulas x(t) and y(t) whose curve repeats the drawing.
+        <div class="live-empty curve-preview-card" id="curveEmpty">
+          <canvas id="curvePreviewArt" width="320" height="320" aria-label="Preview of the current drawing"></canvas>
+          <div class="curve-preview-meta num" id="curvePreviewMeta"></div>
+          <p>Draw a shape on the left and start the search: evolution will fit a pair of formulas x(t) and y(t) whose curve repeats the drawing.</p>
         </div>
         <div id="curveLive" hidden class="live-grid">
           <div class="formula-hero curve-hero">
@@ -499,7 +499,11 @@
     <section class="panel curve-history-panel" aria-label="Curve gallery">
       <div class="panel-head">
         <h2 class="panel-title">Curve gallery</h2>
-        <span class="panel-meta">finished runs; click a row to put its drawing back on the canvas</span>
+        <span class="head-right">
+          <span class="panel-meta">finished runs; click a row to put its drawing back on the canvas</span>
+          <button class="btn" id="curveExportBtn" disabled
+                  title="Download all saved drawings as one JSON file">Export</button>
+        </span>
       </div>
       <div class="table-scroll">
         <table class="list-table" id="curveTable">

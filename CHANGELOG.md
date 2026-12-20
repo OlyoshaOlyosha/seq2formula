@@ -8,8 +8,10 @@ All notable changes to this project are documented here. Format based on
 ### Added
 - A two-thumb "Formula size" slider in the search controls (the extremes mean no bound) sets the minimum and maximum formula size for the next run.
 - Hovering a curve gallery row shows the drawing of that entry in a popover.
+- The curves tab presets are thumbnail cards (each shape drawn small), and the right column previews the current drawing with its stroke/point count before a run.
 
 ### Changed
+- The "Export" button of the saved curve drawings sits in the gallery header next to its caption instead of alone in the drawing-tools row.
 - The min/max formula size fields moved out of the Settings tab into that slider.
 - The dashboard starts with something selected: the simplest library puzzle on the search tab, the first puzzle on /neuro, the first preset drawn on the curves tab.
 - The card area flows in two columns, so a folded card lets its neighbours move up; a card folds by clicking its title as well as the chevron.

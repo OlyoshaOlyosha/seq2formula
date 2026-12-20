@@ -1464,6 +1464,25 @@ button.stats-tier:focus-visible {
 }
 .preset-row .ops-label { margin-right: 4px; }
 .preset-btn { padding: 4px 10px; font-size: 13px; }
+.shape-library { gap: 8px; }
+.shape-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  width: 72px;
+  height: auto;
+  padding: 4px 4px 2px;
+  font-size: 11px;
+}
+.shape-card span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.shape-card canvas { display: block; }
+#curveMySel { min-width: 150px; }
+.shape-card canvas { display: block; }
+.curve-preview-card { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.curve-preview-card canvas { width: min(320px, 100%); height: auto; }
+.curve-preview-card p { margin: 0; max-width: 420px; }
+.curve-preview-meta { font-size: var(--fs-small); }
 
 /* curve tab stat parity */
 .curve-race-formula { margin-right: 10px; }

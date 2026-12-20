@@ -1621,6 +1621,54 @@ function drawCurveCanvas(progress = 1) {
       ctx.stroke();
     }
   }
+  drawCurvePreview();
+}
+
+/* Tiny canvas thumbnail of a normalized shape for the preset library. */
+function drawShapeThumb(canvas, pts) {
+  const ctx = canvas.getContext("2d");
+  const W = canvas.width, H = canvas.height;
+  const pad = 5;
+  ctx.clearRect(0, 0, W, H);
+  ctx.strokeStyle = CHART_COLORS.muted;
+  ctx.lineWidth = 2;
+  ctx.lineJoin = "round";
+  ctx.beginPath();
+  pts.forEach((p, i) => {
+    const x = pad + p.x * (W - 2 * pad);
+    const y = pad + p.y * (H - 2 * pad);
+    if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+  });
+  ctx.stroke();
+}
+
+/* Pre-run preview in the right column: the current drawing as dots, with
+   a stroke/point count, so the empty pane still shows what will be fit. */
+function drawCurvePreview() {
+  const canvas = $("curvePreviewArt");
+  if (!canvas) return;
+  const ctx = canvas.getContext("2d");
+  const W = canvas.width, H = canvas.height;
+  ctx.clearRect(0, 0, W, H);
+  ctx.strokeStyle = CHART_COLORS.grid;
+  ctx.lineWidth = 2;
+  ctx.strokeRect(1, 1, W - 2, H - 2);
+  ctx.fillStyle = CHART_COLORS.faint;
+  const palette = [CHART_COLORS.accent, CHART_COLORS.teal, CHART_COLORS.amber, CHART_COLORS.positive];
+  let points = 0;
+  state.curveStrokes.forEach((stroke, i) => {
+    ctx.fillStyle = palette[i % palette.length];
+    for (const p of stroke) {
+      points += 1;
+      ctx.beginPath();
+      ctx.arc(p.x * W, p.y * H, 3, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  });
+  const meta = $("curvePreviewMeta");
+  if (meta) {
+    meta.textContent = i18n.t("{0} strokes · {1} points", state.curveStrokes.length, points);
+  }
 }
 
 /* Curve playback: animate the best-fit polylines as if a pen were
@@ -3723,8 +3771,15 @@ function bindControls() {
   for (const preset of CURVE_PRESETS) {
     const btn = document.createElement("button");
     btn.type = "button";
-    btn.className = "btn preset-btn";
-    btn.textContent = i18n.t(preset.name);
+    btn.className = "btn preset-btn shape-card";
+    btn.title = i18n.t(preset.name);
+    const thumb = document.createElement("canvas");
+    thumb.width = 56;
+    thumb.height = 56;
+    drawShapeThumb(thumb, preset.pts);
+    const label = document.createElement("span");
+    label.textContent = i18n.t(preset.name);
+    btn.append(thumb, label);
     btn.addEventListener("click", () => {
       if (state.status === "running" || state.status === "paused") return;
       state.curveStrokes = [preset.pts.map((p) => ({ ...p }))];
@@ -4135,6 +4190,8 @@ setStatus("idle");
 i18n.ready.then(() => {
   if (i18n.lang !== "en") i18n.apply();
   localizeCharts();
+  // the canvas drew its preview before the locale loaded: redo its caption
+  drawCurveCanvas();
   // settings -> interface language select (one entry per locale folder)
   const sel = document.getElementById("setLang");
   if (sel) {
