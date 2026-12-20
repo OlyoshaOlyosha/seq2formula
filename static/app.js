@@ -516,10 +516,6 @@ function setStatus(status) {
   $("stepBtn").disabled = status === "running" || status === "finished";
   $("stopBtn").disabled = status !== "running" && status !== "paused";
   updatePrimaryButton();
-  // operator chips apply to the next run — locked while one is live
-  document.querySelectorAll(".op-chip").forEach((chip) => {
-    chip.disabled = status === "running" || status === "paused";
-  });
   if (status === "running") setChip("searching", "run");
   else if (status === "paused") setChip("paused", "paused");
   else if (status === "finished") setChip("finished", "finished");
@@ -3205,8 +3201,10 @@ function alertErr(message) {
 
 async function control(action) {
   try {
-    // Continue re-targets the search at the chips as they are now.
-    const body = action === "continue" ? { action, ops: [...state.ops] } : { action };
+    // Continue and grammar re-target the search at the chips as they are now.
+    const body = action === "continue" || action === "grammar"
+      ? { action, ops: [...state.ops] }
+      : { action };
     await api("/api/control", body);
     if (action === "stop") {
       state.isAutopilot = false;
@@ -3815,12 +3813,12 @@ function bindControls() {
   $("moreBtn").addEventListener("click", () => setMoreOpen($("moreFields").hidden));
   setMoreOpen(localStorage.getItem("seq2formula_more_open") === "1");
 
-  // operator picker: toggle chips, block a run without any operator
-  const syncOpsDisabled = () => {
-    const busy = state.status === "running" || state.status === "paused";
-    document.querySelectorAll(".op-chip").forEach((chip) => {
-      chip.disabled = busy;
-    });
+  // operator picker: toggle chips; during a run the change is pushed live
+  let grammarTimer = null;
+  const pushGrammarLive = () => {
+    if (state.status !== "running" && state.status !== "paused") return;
+    clearTimeout(grammarTimer);
+    grammarTimer = setTimeout(() => control("grammar"), 400);
   };
   const syncOpsUI = () => {
     document.querySelectorAll(".op-chip").forEach(chip => {
@@ -3829,6 +3827,7 @@ function bindControls() {
     localStorage.setItem("seq2formula_ops", JSON.stringify([...state.ops]));
     updateOpsHint();
     renderOpsSummary();
+    pushGrammarLive();
   };
 
   document.querySelectorAll(".clickable-group").forEach(label => {
@@ -3865,7 +3864,6 @@ function bindControls() {
       syncOpsUI();
     });
   });
-  syncOpsDisabled();
 
   // table search: hide rows that don't match the query
   $("tableSearch").addEventListener("input", (e) => {
@@ -4020,6 +4018,41 @@ function bindControls() {
   window.addEventListener("resize", resizeCharts);
 }
 
+/* Collapsible cards: each chart, terms or log card folds to its title
+   line; the choice is remembered per pane and title. */
+function initCollapsibleCards() {
+  const KEY = "seq2formula_card_collapsed";
+  const read = () => {
+    try { return JSON.parse(localStorage.getItem(KEY) || "{}"); }
+    catch { return {}; }
+  };
+  document.querySelectorAll(".chart-card, .terms-card, .race-card").forEach((card) => {
+    const head = card.querySelector(".chart-head");
+    const title = head && head.querySelector(".chart-title");
+    if (!head || !title) return;
+    const pane = (card.closest("section[id]") || {}).id || "";
+    const key = pane + ":" + title.textContent.trim();
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "card-toggle";
+    btn.innerHTML = '<svg class="icon ops-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>';
+    const apply = (collapsed, persist) => {
+      card.classList.toggle("collapsed", collapsed);
+      btn.setAttribute("aria-expanded", String(!collapsed));
+      btn.title = i18n.t(collapsed ? "Show" : "Hide");
+      if (persist) {
+        const map = read();
+        map[key] = collapsed;
+        localStorage.setItem(KEY, JSON.stringify(map));
+      }
+      if (persist && !collapsed) resizeCharts();
+    };
+    btn.addEventListener("click", () => apply(!card.classList.contains("collapsed"), true));
+    head.appendChild(btn);
+    apply(read()[key] === true, false);
+  });
+}
+
 /* ---------- boot ---------- */
 
 resetBuffers();
@@ -4029,6 +4062,7 @@ wireSavedDrawings();
 loadSavedDrawings().catch(() => {});
 resetCurveState();
 bindControls();
+initCollapsibleCards();
 refreshAll();
 loadSettings().catch(() => {});
 connectWS();

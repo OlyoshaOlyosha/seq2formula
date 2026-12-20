@@ -90,23 +90,7 @@
             <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="6" width="12" height="12" rx="1.5"/></svg>
             Stop
           </button>
-          <button class="btn" id="moreBtn" aria-expanded="false" aria-controls="moreFields">
-            <svg class="icon ops-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
-            More
-          </button>
         </div>
-        <div class="more-fields" id="moreFields" hidden>
-        <label class="seed field-inline">
-          <span class="field-label">Seed</span>
-          <input type="text" id="seedInput" class="input seed-field"
-                 inputmode="numeric" pattern="[0-9]*" maxlength="10"
-                 placeholder="random" autocomplete="off"
-                 title="Empty — a new random seed for every run; a number — a reproducible run with the same result">
-        </label>
-        <label class="seed field-inline" id="resumeWrap">
-          <input type="checkbox" id="resumeChk">
-          <span class="field-label">Continue from the best saved result</span>
-        </label>
         <label class="speed field-inline">
           <span class="field-label">Speed</span>
           <input type="range" id="speedRange" min="1" max="100" step="1" value="100">
@@ -124,6 +108,23 @@
           </div>
           <span class="num" id="sizeRangeValue">any size</span>
         </div>
+        <button class="btn btn-quiet" id="moreBtn" aria-expanded="false" aria-controls="moreFields"
+                title="Seed and resume options">
+          <svg class="icon ops-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+          More
+        </button>
+        <div class="more-fields" id="moreFields" hidden>
+        <label class="seed field-inline">
+          <span class="field-label">Seed</span>
+          <input type="text" id="seedInput" class="input seed-field"
+                 inputmode="numeric" pattern="[0-9]*" maxlength="10"
+                 placeholder="random" autocomplete="off"
+                 title="Empty — a new random seed for every run; a number — a reproducible run with the same result">
+        </label>
+        <label class="seed field-inline" id="resumeWrap">
+          <input type="checkbox" id="resumeChk">
+          <span class="field-label">Continue from the best saved result</span>
+        </label>
         </div>
       </div>
       <div class="ops-row" id="opsRow" role="group" aria-label="Operations available to evolution">
@@ -133,7 +134,7 @@
             Formula operations
           </button>
           <span class="ops-summary num" id="opsSummary" hidden></span>
-          <span class="ops-hint">changes apply on Continue after a pause</span>
+          <span class="ops-hint">changes apply immediately, even mid-run</span>
         </span>
         <div class="ops-groups" id="opsBody">
           <div class="ops-group">
@@ -274,7 +275,9 @@
         <div class="race-card">
           <div class="chart-head"><h3 class="chart-title">Generation's top formulas</h3></div>
           <ol class="race-list" id="raceList"></ol>
-          <div class="chart-head race-log-head"><h3 class="chart-title">Search log</h3></div>
+        </div>
+        <div class="race-card">
+          <div class="chart-head"><h3 class="chart-title">Search log</h3></div>
           <ul class="race-log" id="raceLog"></ul>
         </div>
       </div>
@@ -462,7 +465,9 @@
           <div class="race-card">
             <div class="chart-head"><h3 class="chart-title">Generation's top pairs</h3></div>
             <ol class="race-list" id="curveRaceList"></ol>
-            <div class="chart-head race-log-head"><h3 class="chart-title">Search log</h3></div>
+          </div>
+          <div class="race-card">
+            <div class="chart-head"><h3 class="chart-title">Search log</h3></div>
             <ul class="race-log" id="curveRaceLog"></ul>
           </div>
           <div class="terms-card">

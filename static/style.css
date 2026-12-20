@@ -487,7 +487,14 @@ body {
   align-items: center;
   gap: 12px;
   flex-wrap: wrap;
+  flex-basis: 100%;
+  padding: 10px 12px;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  background: var(--panel-2, transparent);
 }
+.btn-quiet { border-color: transparent; color: var(--muted); }
+.btn-quiet:hover { color: var(--foreground); }
 #moreBtn.open .ops-chevron { transform: rotate(180deg); }
 
 .ops-groups {
@@ -816,7 +823,16 @@ input[type="range"] {
 
 .chart-card, .terms-card, .race-card { min-width: 0; }
 
-.chart-head { margin-bottom: 10px; }
+.chart-head { margin-bottom: 10px; position: relative; padding-right: 26px; }
+.card-toggle {
+  position: absolute; top: -2px; right: 0;
+  border: 0; background: none; padding: 2px; cursor: pointer;
+  color: var(--muted); display: inline-flex;
+}
+.card-toggle:hover { color: var(--foreground); }
+.card-toggle .ops-chevron { transition: transform 0.15s; }
+.collapsed > *:not(.chart-head) { display: none; }
+.collapsed .card-toggle .ops-chevron { transform: rotate(-90deg); }
 
 .chart-title {
   margin: 0;
