@@ -970,6 +970,14 @@ pub async fn post_settings(
         .store
         .save("settings.json", &value)
         .map_err(|e| ApiError { status: 500, message: e.to_string() })?;
+    // A live run re-reads the bounds after its next step, so the slider
+    // applies without a pause.
+    {
+        let mut s = manager.lock();
+        if matches!(s.status, Status::Running | Status::Paused) {
+            s.pending_bounds = Some((body.min_size, body.max_size));
+        }
+    }
     Ok(Json(json!({
         "settings": settings_json(&manager.settings()),
         "defaults": settings_json(&crate::config::Settings::default()),

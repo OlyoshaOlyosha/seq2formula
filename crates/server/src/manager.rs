@@ -385,6 +385,9 @@ pub struct RunState {
     pub target: Option<Value>,
     /// The run's outcome was already written by `finalize`.
     pub finalized: bool,
+    /// Size bounds saved while a run is in flight, applied after the next
+    /// step returns the engine.
+    pub pending_bounds: Option<(usize, usize)>,
 }
 
 impl RunState {
@@ -414,6 +417,7 @@ impl RunState {
             progress: Vec::new(),
             target: None,
             finalized: false,
+            pending_bounds: None,
         }
     }
 }
@@ -1118,6 +1122,18 @@ fn record_step(
     Some((payload, out))
 }
 
+/// Apply size bounds saved while a run was in flight: the step just put
+/// the engine back, so this is the safe point.
+fn apply_pending_bounds(manager: &SharedManager) {
+    let mut s = manager.lock();
+    let Some((min, max)) = s.pending_bounds.take() else {
+        return;
+    };
+    if let Some(AnyEngine::Gp(port)) = s.engine.as_mut() {
+        port.set_size_bounds(min, max);
+    }
+}
+
 /// One paced step of the loop, split out so the loop stays readable.
 async fn loop_step(manager: &SharedManager, next_gen: &mut Option<Instant>) -> bool {
     let (wants_step, delay, mut engine, run_id) = {
@@ -1189,6 +1205,7 @@ async fn loop_step(manager: &SharedManager, next_gen: &mut Option<Instant>) -> b
         return true;
     };
     manager.broadcast(&payload);
+    apply_pending_bounds(manager);
     if manager.lock().status == Status::Finished {
         // stop() arrived while this generation ran on the blocking thread:
         // the engine is back now, so finalize the run properly.
@@ -1745,6 +1762,26 @@ mod tests {
         let s = m.lock();
         let Some(AnyEngine::Gp(port)) = s.engine.as_ref() else { panic!("engine kept") };
         assert!(port.engines.iter().all(|e| e.cfg.min_size == 4 && e.cfg.max_size == 9));
+    }
+
+    #[test]
+    fn pending_bounds_apply_to_a_running_engine() {
+        // The slider saves settings while a run is live: the next step
+        // must push the new bounds into every population.
+        let root = std::env::temp_dir();
+        let m = std::sync::Arc::new(RunManager::new(Store::new(root.clone()), root));
+        let seq = vec![1.0, 2.0, 4.0, 8.0];
+        {
+            let mut s = m.lock();
+            s.engine = Some(AnyEngine::Gp(Portfolio::new(&seq, &GPConfig::default(), 2)));
+            s.status = Status::Running;
+            s.pending_bounds = Some((3, 7));
+        }
+        apply_pending_bounds(&m);
+        let s = m.lock();
+        let Some(AnyEngine::Gp(port)) = s.engine.as_ref() else { panic!("engine kept") };
+        assert!(port.engines.iter().all(|e| e.cfg.min_size == 3 && e.cfg.max_size == 7));
+        assert!(s.pending_bounds.is_none());
     }
 
     #[test]
