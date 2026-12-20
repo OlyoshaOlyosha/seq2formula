@@ -3787,6 +3787,34 @@ function bindControls() {
   });
   $("setNotifyVolume").addEventListener("change", saveSettings);
 
+  // Formula operations: collapsible; the collapsed state is remembered.
+  const renderOpsSummary = () => {
+    const labels = [...document.querySelectorAll("#opsRow .op-chip")]
+      .filter((c) => c.getAttribute("aria-pressed") === "true")
+      .map((c) => c.textContent.trim());
+    $("opsSummary").textContent = labels.join(" ");
+  };
+  const setOpsOpen = (open) => {
+    $("opsRow").classList.toggle("collapsed", !open);
+    $("opsToggle").setAttribute("aria-expanded", String(open));
+    $("opsSummary").hidden = open;
+    if (!open) renderOpsSummary();
+    localStorage.setItem("seq2formula_ops_open", open ? "1" : "0");
+  };
+  $("opsToggle").addEventListener("click", () =>
+    setOpsOpen($("opsRow").classList.contains("collapsed")));
+  setOpsOpen(localStorage.getItem("seq2formula_ops_open") !== "0");
+
+  // Secondary run settings (seed, speed, size) behind one "More" button.
+  const setMoreOpen = (open) => {
+    $("moreFields").hidden = !open;
+    $("moreBtn").setAttribute("aria-expanded", String(open));
+    $("moreBtn").classList.toggle("open", open);
+    localStorage.setItem("seq2formula_more_open", open ? "1" : "0");
+  };
+  $("moreBtn").addEventListener("click", () => setMoreOpen($("moreFields").hidden));
+  setMoreOpen(localStorage.getItem("seq2formula_more_open") === "1");
+
   // operator picker: toggle chips, block a run without any operator
   const syncOpsDisabled = () => {
     const busy = state.status === "running" || state.status === "paused";
@@ -3800,6 +3828,7 @@ function bindControls() {
     });
     localStorage.setItem("seq2formula_ops", JSON.stringify([...state.ops]));
     updateOpsHint();
+    renderOpsSummary();
   };
 
   document.querySelectorAll(".clickable-group").forEach(label => {

@@ -463,6 +463,33 @@ body {
 
 .ops-hint { color: var(--faint); font-size: var(--fs-small); font-weight: 400; }
 
+/* collapsible operations: one header line when collapsed */
+.ops-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: var(--fs-small);
+  cursor: pointer;
+}
+.ops-toggle:hover { color: var(--foreground); }
+.ops-chevron { width: 14px; height: 14px; transition: transform 0.15s ease; }
+#opsRow.collapsed .ops-chevron { transform: rotate(-90deg); }
+.ops-summary { color: var(--muted); font-size: var(--fs-small); }
+#opsRow.collapsed .ops-groups { display: none; }
+
+.more-fields {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+#moreBtn.open .ops-chevron { transform: rotate(180deg); }
+
 .ops-groups {
   display: flex;
   flex-direction: column;

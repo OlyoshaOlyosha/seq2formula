@@ -90,7 +90,12 @@
             <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="6" width="12" height="12" rx="1.5"/></svg>
             Stop
           </button>
+          <button class="btn" id="moreBtn" aria-expanded="false" aria-controls="moreFields">
+            <svg class="icon ops-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+            More
+          </button>
         </div>
+        <div class="more-fields" id="moreFields" hidden>
         <label class="seed field-inline">
           <span class="field-label">Seed</span>
           <input type="text" id="seedInput" class="input seed-field"
@@ -119,12 +124,18 @@
           </div>
           <span class="num" id="sizeRangeValue">any size</span>
         </div>
+        </div>
       </div>
       <div class="ops-row" id="opsRow" role="group" aria-label="Operations available to evolution">
-        <span class="ops-label">Formula operations
+        <span class="ops-label">
+          <button type="button" class="ops-toggle" id="opsToggle" aria-expanded="true" aria-controls="opsBody">
+            <svg class="icon ops-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+            Formula operations
+          </button>
+          <span class="ops-summary num" id="opsSummary" hidden></span>
           <span class="ops-hint">changes apply on Continue after a pause</span>
         </span>
-        <div class="ops-groups">
+        <div class="ops-groups" id="opsBody">
           <div class="ops-group">
             <span class="ops-group-name clickable-group" id="groupBasic" role="button" tabindex="0" title="Toggle all basic">Basic</span>
             <div class="op-chips">
