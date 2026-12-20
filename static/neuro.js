@@ -197,9 +197,9 @@ function renderBest(g) {
     return;
   }
   renderKatex($("bestFormula"), astToLatex(g.best.ast));
-  const bits = [i18n.t(`error ${(g.best.error * 100).toFixed(2)}%`),
-                i18n.t(`size ${g.best.size}`)];
-  if (g.best.exact) bits.push("exact hit");
+  const bits = [i18n.t("error {0}%", (g.best.error * 100).toFixed(2)),
+                i18n.t("size {0}", g.best.size)];
+  if (g.best.exact) bits.push(i18n.t("exact hit"));
   $("bestMeta").textContent = bits.join(" · ");
 }
 
@@ -233,15 +233,27 @@ function renderStatus(snap) {
   const running = snap.status === "running" || snap.status === "paused";
   badge.hidden = !(running || snap.solved);
   if (snap.solved) {
-    badge.textContent = "solved";
+    badge.textContent = i18n.t("solved");
     badge.className = "badge-solved";
   } else if (snap.status === "running") {
-    badge.textContent = "training";
+    badge.textContent = i18n.t("training");
     badge.className = "badge-run";
   } else {
-    badge.textContent = "paused";
+    badge.textContent = i18n.t("paused");
     badge.className = "badge-shock";  // amber: paused matches the main chip
   }
+}
+
+/* One primary button instead of Run / Pause / Resume, like the search tab:
+   its label and action follow the run state. */
+function primaryLabel() {
+  if (state.status === "running") return "Pause";
+  if (state.status === "paused") return "Resume";
+  return "Run";
+}
+
+function updateRunButtons() {
+  $("btnStart").textContent = i18n.t(primaryLabel());
 }
 
 /* ---------- websocket ---------- */
@@ -264,7 +276,7 @@ function connect() {
     if (msg.type === "solved" || msg.type === "finished") {
       $("statusBadge").hidden = false;
       $("statusBadge").className = "badge-solved";
-      $("statusBadge").textContent = msg.type === "solved" ? "solved" : "finished";
+      $("statusBadge").textContent = i18n.t(msg.type === "solved" ? "solved" : "finished");
       if (msg.type === "solved") flashSolved();
       return;
     }
@@ -281,6 +293,7 @@ function connect() {
 function applySnapshot(snap) {
   state.status = snap.status;
   state.mode = snap.mode;
+  updateRunButtons();
   if (snap.mode === "neuro" && snap.last_gen && !state.gens.length) {
     // restore after reload: replay the snapshot's last state only
     push(snap.last_gen.gen, snap.last_gen);
@@ -290,8 +303,8 @@ function applySnapshot(snap) {
   }
   renderStatus(snap);
   $("runInfo").innerHTML = snap.puzzle
-    ? `<div class="stat-line"><span>${i18n.t("puzzle")}</span><b>${snap.puzzle.name}</b></div>
-       <div class="stat-line"><span>Seed</span><b class="num">${snap.seed ?? "—"}</b></div>`
+    ? `<div class="stat-line"><span>${i18n.t("puzzle")}</span><b>${(i18n.lang === "ru" && snap.puzzle.name_ru) || snap.puzzle.name}</b></div>
+       <div class="stat-line"><span>${i18n.t("Seed")}</span><b class="num">${snap.seed ?? "—"}</b></div>`
     : "";
 }
 
@@ -344,9 +357,12 @@ function resetData() {
 }
 
 function wireControls() {
-  $("btnStart").onclick = startRun;
-  $("btnPause").onclick = () => post("/api/control",
-    { action: state.status === "paused" ? "resume" : "pause" });
+  $("btnStart").onclick = () => {
+    if (state.status === "running" || state.status === "paused") {
+      return post("/api/control", { action: state.status === "paused" ? "resume" : "pause" });
+    }
+    return startRun();
+  };
   $("btnStep").onclick = () => post("/api/control", { action: "step" });
   $("btnStop").onclick = () => post("/api/control", { action: "stop" });
   $("speedSlider").oninput = (e) => {
@@ -354,16 +370,25 @@ function wireControls() {
   };
   $("speedSlider").onchange = (e) =>
     post("/api/speed", { gps: Number(e.target.value) }).catch(() => {});
+  // the slider follows the server's configured speed, not a local cap
+  fetch("/api/settings").then((r) => r.json()).then((body) => {
+    const s = body.settings || body;
+    if (!s || s.speed == null) return;
+    if (s.speed_max) $("speedSlider").max = s.speed_max;
+    $("speedSlider").value = s.speed;
+    $("speedLabel").textContent = `${s.speed}/s`;
+  }).catch(() => {});
 }
 
 async function loadPuzzles() {
   const data = await fetch("/api/puzzles").then((r) => r.json());
   const sel = $("puzzleSelect");
   const puzzles = data.puzzles || data;
+  const name = (p) => (i18n.lang === "ru" && p.name_ru ? p.name_ru : p.name);
   for (const p of puzzles.slice(0, 40)) {
     const opt = document.createElement("option");
     opt.value = (p.terms || []).join(" ");
-    opt.textContent = `T${p.tier} · ${p.name} · ${(p.terms || []).slice(0, 5).join(" ")}…`;
+    opt.textContent = `T${p.tier} · ${name(p)} · ${(p.terms || []).slice(0, 5).join(" ")}…`;
     sel.appendChild(opt);
   }
   sel.onchange = () => { $("termsInput").value = sel.value; };
@@ -402,7 +427,11 @@ chEntropy = mkLine(
 
 window.addEventListener("resize", sizeCharts);
 sizeCharts();
-wireControls();
-connect();
-loadPuzzles();
+// the locale map loads asynchronously: label and fill after it settles
+(i18n.ready || Promise.resolve()).then(() => {
+  updateRunButtons();
+  wireControls();
+  connect();
+  return loadPuzzles();
+});
 

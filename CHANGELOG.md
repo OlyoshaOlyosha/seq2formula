@@ -11,6 +11,7 @@ All notable changes to this project are documented here. Format based on
 - The curves tab presets are thumbnail cards (each shape drawn small), and the right column previews the current drawing with its stroke/point count before a run.
 
 ### Changed
+- The neuro page is fully translated in Russian now (status badge, seed hint, puzzle names, best-answer meta, buttons), its speed slider follows the server's configured speed up to the real cap, and Run/Pause share one primary button like the search tab; the terms field spans the card width.
 - The "Export" button of the saved curve drawings sits in the gallery header next to its caption instead of alone in the drawing-tools row.
 - The min/max formula size fields moved out of the Settings tab into that slider.
 - The dashboard starts with something selected: the simplest library puzzle on the search tab, the first puzzle on /neuro, the first preset drawn on the curves tab.

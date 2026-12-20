@@ -21,10 +21,11 @@
   .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
   .row + .row { margin-top: 10px; }
   .row .input { min-width: 0; }
+  #termsInput, #puzzleSelect { flex: 1 1 100%; }
   .seed-row .input { flex: 1 1 120px; }
   .speed-label { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: var(--fs-small); flex: 1 1 150px; }
   .speed-label input[type="range"] { flex: 1; min-width: 60px; }
-  .run-buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .run-buttons { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; }
   .run-buttons .btn { justify-content: center; }
   .neuro-formula { min-height: 46px; display: flex; align-items: center; padding: 8px 4px; overflow-x: auto; }
   .kpi-strip { display: flex; border: 1px solid var(--border); border-radius: var(--radius-card); background: var(--surface); overflow: hidden; }
@@ -110,13 +111,12 @@
         <div class="row seed-row">
           <input class="input" id="seedInput" placeholder="seed (random)" title="Seed of the run; empty = random">
           <label class="speed-label">speed
-            <input type="range" id="speedSlider" min="1" max="60" value="20" step="1">
+            <input type="range" id="speedSlider" min="1" max="1000" value="20" step="1">
             <span class="num" id="speedLabel">20/s</span>
           </label>
         </div>
         <div class="row run-buttons">
           <button class="btn btn-primary" id="btnStart">Run</button>
-          <button class="btn" id="btnPause">Pause</button>
           <button class="btn" id="btnStep">Step</button>
           <button class="btn" id="btnStop">Stop</button>
         </div>
