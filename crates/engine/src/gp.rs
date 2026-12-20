@@ -502,6 +502,9 @@ impl<R: Rng> GPEngine<R> {
             .iter()
             .map(|(_, sc)| sc.size >= min_size && (max_size == 0 || sc.size <= max_size))
             .collect();
+        // Kept for display: the top list still shows a blocked formula with
+        // its real fitness, so a narrow bound does not empty it.
+        let orig_fitness: Vec<f64> = scored.iter().map(|(_, sc)| sc.fitness).collect();
         if in_bounds.iter().any(|ok| !ok) {
             for ((_, sc), ok) in scored.iter_mut().zip(&in_bounds) {
                 if !ok {
@@ -654,11 +657,15 @@ impl<R: Rng> GPEngine<R> {
         // and deduplicating by values.
         let mut top = Vec::new();
         let mut seen_values: Vec<Vec<f64>> = Vec::new();
-        for (node, sc) in &scored {
+        for (i, (node, sc)) in scored.iter().enumerate() {
             if top.len() >= 10 {
                 break;
             }
-            if sc.fitness == INVALID_FITNESS && !self.solved {
+            // A formula blocked by the size bounds is still shown (with its
+            // real fitness): the top list is the dashboard's window into the
+            // generation, and a narrow bound must not empty it.
+            let blocked = !in_bounds[i];
+            if sc.fitness == INVALID_FITNESS && !self.solved && !blocked {
                 continue;
             }
             if self.solved && !sc.exact {
@@ -674,7 +681,7 @@ impl<R: Rng> GPEngine<R> {
             top.push(json!({
                 "text": node.to_text(),
                 "ast": node.to_json(),
-                "fitness": py_round(sc.fitness, 6),
+                "fitness": py_round(if blocked { orig_fitness[i] } else { sc.fitness }, 6),
                 "size": sc.size,
                 "error": if sc.error.is_infinite() { Value::Null }
                          else { json!(py_round(sc.error, 8)) },
@@ -1486,6 +1493,16 @@ mod tests {
             eng.step();
         }
         assert!(eng.shortest_exact.as_ref().is_none_or(|b| b.score.size >= 4));
+    }
+
+    #[test]
+    fn size_bounds_do_not_empty_the_top_list() {
+        // Every tree is blocked by the bound, but the dashboard still
+        // gets its window into the generation.
+        let cfg = GPConfig { population: 40, seed: Some(1), min_size: 200, ..GPConfig::default() };
+        let mut eng = GPEngine::new(vec![1.0, 2.0, 4.0, 8.0, 16.0], cfg);
+        let result = eng.step();
+        assert!(!result.top.is_empty(), "a blocked generation still lists its formulas");
     }
 
     #[test]
