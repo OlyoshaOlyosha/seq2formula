@@ -1278,6 +1278,9 @@ pub fn control(
     ops: Option<&[String]>,
 ) -> Result<Value, ApiError> {
     let mut needs_loop = false;
+    // Size bounds are re-read from the settings on every resume/continue,
+    // so a slider moved mid-run takes effect without starting a new run.
+    let settings = manager.settings();
     {
         let mut s = manager.lock();
         // A step runs on a blocking thread with the engine temporarily taken
@@ -1295,6 +1298,9 @@ pub fn control(
             }
             Action::Resume if matches!(s.status, Status::Paused | Status::Running) => {
                 s.status = Status::Running;
+                if let Some(AnyEngine::Gp(port)) = s.engine.as_mut() {
+                    port.set_size_bounds(settings.min_size, settings.max_size);
+                }
             }
             Action::Continue => {
                 if s.status != Status::Finished || s.engine.is_none() {
@@ -1309,6 +1315,9 @@ pub fn control(
                     if let Some(eng) = s.engine.as_mut() {
                         eng.set_grammar(&grammar);
                     }
+                }
+                if let Some(AnyEngine::Gp(port)) = s.engine.as_mut() {
+                    port.set_size_bounds(settings.min_size, settings.max_size);
                 }
                 s.continue_mode = true;
                 s.status = Status::Running;
@@ -1712,6 +1721,30 @@ mod tests {
         assert_eq!(snap["target"]["text"], json!("3.141592653589793"));
         assert_eq!(snap["mode"], json!("sequence"));
         stop(&m, "replaced", false);
+    }
+
+    #[tokio::test]
+    async fn resume_applies_changed_size_bounds() {
+        let root = std::env::temp_dir();
+        let m = std::sync::Arc::new(RunManager::new(Store::new(root.clone()), root));
+        // Install a paused run directly: no loop is spawned, so the engine
+        // stays in the state while the test resumes it.
+        let seq = vec![1.0, 2.0, 4.0, 8.0];
+        let port = Portfolio::new(&seq, &GPConfig::default(), 2);
+        {
+            let mut s = m.lock();
+            s.engine = Some(AnyEngine::Gp(port));
+            s.mode = Mode::Sequence;
+            s.status = Status::Paused;
+        }
+        let mut settings = m.settings();
+        settings.min_size = 4;
+        settings.max_size = 9;
+        m.store.save("settings.json", &serde_json::to_value(&settings).unwrap()).unwrap();
+        control(&m, Action::Resume, None).unwrap();
+        let s = m.lock();
+        let Some(AnyEngine::Gp(port)) = s.engine.as_ref() else { panic!("engine kept") };
+        assert!(port.engines.iter().all(|e| e.cfg.min_size == 4 && e.cfg.max_size == 9));
     }
 
     #[test]

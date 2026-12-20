@@ -1245,6 +1245,15 @@ impl<R: Rng> Portfolio<R> {
         (e.solved, e.best_ever.as_ref().map_or(f64::NEG_INFINITY, |b| b.score.fitness))
     }
 
+    /// Re-apply the formula size bounds to every population (a slider
+    /// moved mid-run takes effect on resume or continue).
+    pub fn set_size_bounds(&mut self, min_size: usize, max_size: usize) {
+        for engine in &mut self.engines {
+            engine.cfg.min_size = min_size;
+            engine.cfg.max_size = max_size;
+        }
+    }
+
     /// Step every population once and return the winner's generation result.
     pub fn step(&mut self) -> GenerationResult {
         let mut results = Vec::with_capacity(self.engines.len());
