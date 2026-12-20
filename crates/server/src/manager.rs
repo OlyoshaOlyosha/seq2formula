@@ -209,6 +209,8 @@ pub enum Action {
     Stop,
     /// Keep exploring after a solved run finished.
     Continue,
+    /// Apply a changed operator set to the running search right away.
+    Grammar,
 }
 
 impl Action {
@@ -221,6 +223,7 @@ impl Action {
             "step" => Some(Self::Step),
             "stop" => Some(Self::Stop),
             "continue" => Some(Self::Continue),
+            "grammar" => Some(Self::Grammar),
             _ => None,
         }
     }
@@ -388,6 +391,9 @@ pub struct RunState {
     /// Size bounds saved while a run is in flight, applied after the next
     /// step returns the engine.
     pub pending_bounds: Option<(usize, usize)>,
+    /// Grammar saved while a run is in flight (chips toggled mid-step),
+    /// applied after the next step returns the engine.
+    pub pending_grammar: Option<GrammarSet>,
 }
 
 impl RunState {
@@ -418,6 +424,7 @@ impl RunState {
             target: None,
             finalized: false,
             pending_bounds: None,
+            pending_grammar: None,
         }
     }
 }
@@ -1134,6 +1141,18 @@ fn apply_pending_bounds(manager: &SharedManager) {
     }
 }
 
+/// Apply a grammar saved while a run was in flight (chips toggled while a
+/// step ran on the blocking thread).
+fn apply_pending_grammar(manager: &SharedManager) {
+    let mut s = manager.lock();
+    let Some(grammar) = s.pending_grammar.take() else {
+        return;
+    };
+    if let Some(eng) = s.engine.as_mut() {
+        eng.set_grammar(&grammar);
+    }
+}
+
 /// One paced step of the loop, split out so the loop stays readable.
 async fn loop_step(manager: &SharedManager, next_gen: &mut Option<Instant>) -> bool {
     let (wants_step, delay, mut engine, run_id) = {
@@ -1206,6 +1225,7 @@ async fn loop_step(manager: &SharedManager, next_gen: &mut Option<Instant>) -> b
     };
     manager.broadcast(&payload);
     apply_pending_bounds(manager);
+    apply_pending_grammar(manager);
     if manager.lock().status == Status::Finished {
         // stop() arrived while this generation ran on the blocking thread:
         // the engine is back now, so finalize the run properly.
@@ -1339,6 +1359,18 @@ pub fn control(
                 s.continue_mode = true;
                 s.status = Status::Running;
                 needs_loop = true;
+            }
+            Action::Grammar => {
+                let Some(tokens) = ops else {
+                    return Err(ApiError::unprocessable("grammar needs the ops list"));
+                };
+                let grammar = validate_grammar(Some(tokens))?;
+                if let Some(eng) = s.engine.as_mut() {
+                    eng.set_grammar(&grammar);
+                } else {
+                    // A step is in flight: apply it when the engine returns.
+                    s.pending_grammar = Some(grammar);
+                }
             }
             Action::Step => {
                 if s.status == Status::Finished {
@@ -1782,6 +1814,27 @@ mod tests {
         let Some(AnyEngine::Gp(port)) = s.engine.as_ref() else { panic!("engine kept") };
         assert!(port.engines.iter().all(|e| e.cfg.min_size == 3 && e.cfg.max_size == 7));
         assert!(s.pending_bounds.is_none());
+    }
+
+    #[test]
+    fn pending_grammar_applies_to_a_running_engine() {
+        // Chips toggled while a step runs: the next step must push the new
+        // operator set into the engine.
+        let root = std::env::temp_dir();
+        let m = std::sync::Arc::new(RunManager::new(Store::new(root.clone()), root));
+        let seq = vec![1.0, 2.0, 4.0, 8.0];
+        let grammar = validate_grammar(Some(&["+".to_string(), "fact".to_string()])).unwrap();
+        {
+            let mut s = m.lock();
+            s.engine = Some(AnyEngine::Gp(Portfolio::new(&seq, &GPConfig::default(), 2)));
+            s.status = Status::Running;
+            s.pending_grammar = Some(grammar);
+        }
+        apply_pending_grammar(&m);
+        let s = m.lock();
+        let Some(AnyEngine::Gp(port)) = s.engine.as_ref() else { panic!("engine kept") };
+        assert!(port.engines.iter().all(|e| e.funcs == vec![UnaryFn::Fact]));
+        assert!(s.pending_grammar.is_none());
     }
 
     #[test]

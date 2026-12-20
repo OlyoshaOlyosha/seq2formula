@@ -64,10 +64,10 @@ pub struct RunBody {
 /// Body of `POST /api/control`.
 #[derive(Debug, serde::Deserialize)]
 pub struct ControlBody {
-    /// `pause` | `resume` | `step` | `stop` | `continue`.
+    /// `pause` | `resume` | `step` | `stop` | `continue` | `grammar`.
     pub action: String,
     /// Feature tokens the page currently has enabled; `continue` applies
-    /// them to the running search.
+    /// them to the running search, `grammar` applies them right away.
     pub ops: Option<Vec<String>>,
 }
 
