@@ -292,15 +292,12 @@
     <div class="curves-grid">
       <section class="panel curve-draw-panel" aria-label="Drawing the target">
         <div class="panel-head">
-          <h2 class="panel-title">Drawing</h2>
-          <button type="button" class="info-tip" id="drawHelpBtn" aria-describedby="drawHint"
-                  aria-label="How to draw" title="How to draw">?</button>
+          <div class="head-left">
+            <h2 class="panel-title">Drawing</h2>
+            <button type="button" class="info-tip" id="drawHelpBtn" aria-label="How to draw" data-tip="">?</button>
+          </div>
           <span class="head-right"><span class="chip" id="curveChip">no run</span></span>
         </div>
-        <p class="field-hint draw-hint" id="drawHint">Press and drag — the stroke becomes the target's points.
-          Every new press starts a separate stroke (up to 12), each with
-          its own pair of formulas x(t), y(t). A single click places a
-          point. Grey dots — your target, indigo lines — the best curves.</p>
         <div class="ops-row preset-ops" id="presetOpsRow">
           <span class="ops-label">
             <button type="button" class="ops-toggle" id="presetOpsToggle" aria-expanded="true" aria-controls="presetRow">

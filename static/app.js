@@ -3932,12 +3932,12 @@ function bindControls() {
   initOpsFold("presetOpsRow", "presetOpsToggle", "presetOpsSummary",
     "seq2formula_presets_open", () => i18n.t("{0} shapes", CURVE_PRESETS.length));
 
-  // Drawing help: the long hint shows on hover or focus of the "?".
-  const showDrawHint = (show) => $("drawHint").classList.toggle("show", show);
-  ["mouseenter", "focus"].forEach((ev) =>
-    $("drawHelpBtn").addEventListener(ev, () => showDrawHint(true)));
-  ["mouseleave", "blur"].forEach((ev) =>
-    $("drawHelpBtn").addEventListener(ev, () => showDrawHint(false)));
+  // Drawing help: one tooltip on the "?" next to the title.
+  const setDrawTip = () => {
+    $("drawHelpBtn").dataset.tip = i18n.t(
+      "Press and drag — the stroke becomes the target's points. Every new press starts a separate stroke (up to 12), each with its own pair of formulas x(t), y(t). A single click places a point. Grey dots — your target, indigo lines — the best curves.");
+  };
+  i18n.ready.then(setDrawTip);
 
   // Secondary run settings (seed, speed, size) behind one "More" button.
   const setMoreOpen = (open) => {

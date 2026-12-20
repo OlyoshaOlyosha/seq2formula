@@ -220,6 +220,7 @@
  "Powers of two plus n": "Степень и добавка",
  "Preset shapes from the Curves tab: the best result for each (click to put the drawing back)": "Фигуры-заготовки из вкладки «Кривые»: лучший результат по каждой (клик — вернуть рисунок на холст)",
  "Presets": "Заготовки",
+ "Press and drag — the stroke becomes the target's points. Every new press starts a separate stroke (up to 12), each with its own pair of formulas x(t), y(t). A single click places a point. Grey dots — your target, indigo lines — the best curves.": "Перетаскивание мышью — штрих становится точками цели. Каждое новое нажатие начинает отдельный штрих (до 12), у каждого своя пара формул x(t), y(t). Один клик ставит точку. Серые точки — цель, сиреневые линии — лучшие кривые.",
  "Press and drag — the stroke becomes the target's points.\n          Every new press starts a separate stroke (up to 12), each with\n          its own pair of formulas x(t), y(t). A single click places a\n          point. Grey dots — your target, indigo lines — the best curves.": "Зажмите мышь и ведите — штрих превратится в точки цели.\n          Каждый новый зажим начинает отдельный штрих (до 12), у каждого\n          штриха — своя пара формул x(t), y(t). Одиночный клик ставит\n          точку. Серые точки — ваша цель, индиго-линии — лучшие кривые.",
  "Put this drawing back on the canvas": "Вернуть этот рисунок на холст",
  "Puzzle": "Пазл",
